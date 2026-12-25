@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { setSelectedShop, useCurrentShop } from '../lib/shops.js'
-import { BarChart3, FileText, Gamepad2, Store, LayoutDashboard, PlayCircle, Ticket, UserPlus, Users } from 'lucide-react'
+import { BarChart3, Gamepad2, Store, LayoutDashboard, PlayCircle, Ticket, UserPlus, Users } from 'lucide-react'
 
 // Side menu: the dashboard and the live form first (what a marketing team would use),
 // then the pages that explain and prove the method.
@@ -53,9 +53,6 @@ export default function Layout() {
               {items.map(([to, label, Icon]) => <Item key={to} to={to} label={label} Icon={Icon} />)}
             </div>))}
         </nav>
-        <a href="./evidence.html" target="_blank" rel="noreferrer"
-          className="mx-6 mb-4 flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm text-muted hover:border-accent hover:text-ink">
-          <FileText size={16} strokeWidth={1.8} aria-hidden="true" />Evidence document</a>
         <div className="hidden px-6 pb-6 text-[11px] leading-relaxed text-muted/70 md:block">
           <BarChart3 size={14} className="mb-1" aria-hidden="true" />
           Offline evaluation on randomized-trial data (Criteo, Hillstrom) and synthetic data.

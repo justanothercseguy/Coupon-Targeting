@@ -84,8 +84,8 @@ A dark React site in `web/` (Vite, Tailwind, Recharts) for *using* the model:
   Criteo model through the API.
 
 The evidence (Qini curves, intervals, paired tests, deciles, library cross-checks, shop models,
-how it's built, and the report) is a separate document, [docs/evidence.html](docs/evidence.html),
-also linked from the site. Every number on the site and in that document comes from JSON or model
+how it's built, and the report) is a separate document in the project, [docs/evidence.html](docs/evidence.html),
+not part of the site. Every number on the site and in that document comes from JSON or model
 cards written by scripts; nothing is typed by hand.
 
 ![Score a customer](docs/media/score-customer.png)
@@ -93,7 +93,7 @@ cards written by scripts; nothing is typed by hand.
 ```bash
 python -m uplift.pipeline.export_web        # writes web/public/data/*.json
 python -m uplift.shops.build_demo           # built-in shops + web/public/sample_campaign.csv
-python -m uplift.pipeline.export_evidence   # writes docs/evidence.html (+ a copy for the site)
+python -m uplift.pipeline.export_evidence   # writes docs/evidence.html
 uvicorn api.main:app --port 8000            # the API (scoring and shops)
 cd web && npm install && npm run dev        # http://localhost:5173
 npm test                                    # campaign and game logic tests

@@ -100,10 +100,6 @@ await clickText('Urban'); await sleep(2500)
 // Score a held-out test customer through the API
 await clickText('Score test customers', 'a'); await sleep(2000)
 await clickText('Score'); await sleep(3500)
-// The evidence document (a separate page, linked from the side menu)
-await p.goto(`${SITE}/evidence.html`, { waitUntil: 'networkidle0' }); await sleep(3000)
-await scroll(1400, 3000); await sleep(3500)
-await scroll(1600, 3000); await sleep(3000)
 await rec.stop()
 await b.close()
 

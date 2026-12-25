@@ -231,7 +231,6 @@ export default function Dashboard() {
             <div><div className="text-xs text-muted">Profit per {int(S.assumptions.scale_to)} <span className="text-accent">(simulated)</span></div>
               <div className="tabular-nums">{int(S.x_learner.profit)} vs {int(S.response.profit)}</div></div>
           </div>
-          <a href="./evidence.html" target="_blank" rel="noreferrer" className="mt-4 inline-block text-sm text-accent hover:underline">See the evidence document</a>
         </Card>
         <Card title="Models in the registry">
           <ul className="space-y-3">

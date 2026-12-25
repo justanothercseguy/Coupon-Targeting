@@ -11,8 +11,8 @@ from the registry model cards, so nothing is typed by hand.
     python -m uplift.pipeline.export_web
     python -m uplift.pipeline.export_evidence
 
-Writes docs/evidence.html, plus a copy at web/public/evidence.html so the site
-can link to it. The file needs no internet: charts are inline SVG.
+Writes docs/evidence.html (kept in the project, not served by the website).
+The file needs no internet: charts are inline SVG.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "web" / "public" / "data"
 REGISTRY = ROOT / "models" / "registry"
-OUTPUTS = [ROOT / "docs" / "evidence.html", ROOT / "web" / "public" / "evidence.html"]
+OUTPUTS = [ROOT / "docs" / "evidence.html"]
 
 RUNS = ["criteo_full_visit", "criteo_full_conversion", "hillstrom_visit_seeds", "synthetic_seeds"]
 ORDER = ["x_learner", "s_learner", "t_learner", "class_transformation", "response", "random"]
