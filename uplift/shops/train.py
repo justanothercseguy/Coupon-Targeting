@@ -59,7 +59,10 @@ def importance(model, spec: FeatureSpec, X_rows: pd.DataFrame, raw_rows: list[di
 def train_shop(df: pd.DataFrame, mapping: dict, settings: dict, name: str, *,
                registry: Path | str = DEFAULT_DIR, simulated: bool = False, field_meta: dict | None = None,
                offer_columns: dict | None = None, order_value_column: str | None = None,
-               profiles: list[dict] | None = None, description: str = "", seed: int = 0) -> dict:
+               profiles: list[dict] | None = None, description: str = "", seed: int = 0,
+               owner: str | None = None, taken: set | None = None) -> dict:
+    """`owner`: the account that added the shop (only they can see it). `taken`: shop ids
+    already used elsewhere (the built-in shops), so ids stay unique across both lists."""
     t0 = time.perf_counter()
     settings = {**DEFAULT_SETTINGS, **{k: v for k, v in (settings or {}).items() if v is not None}}
     df = df.head(MAX_ROWS)
@@ -130,11 +133,12 @@ def train_shop(df: pd.DataFrame, mapping: dict, settings: dict, name: str, *,
                  "Trained on this shop's own past campaign. Offline estimate, not a measured business result."),
     }
     reg = Registry(registry)
-    shop_id = unique_id(reg.root, slug(name))
+    shop_id = unique_id(reg.root, slug(name), taken)
     ref = reg.register(f"shop_{shop_id}", model, card)
     write_sample_list(reg.root / ref, df, mapping, seed, drop=list((offer_columns or {}).values()))
-    add_to_index(reg.root, {"id": shop_id, "name": name, "ref": ref, "simulated": simulated,
-                            "trust": trust["level"], "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+    entry = {"id": shop_id, "name": name, "ref": ref, "simulated": simulated,
+             "trust": trust["level"], "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    add_to_index(reg.root, {**entry, "owner": owner} if owner else entry)
     return {"status": "trained", "id": shop_id, "ref": ref, "checks": checks, "trust": trust, "metrics": metrics}
 
 
@@ -162,16 +166,35 @@ def list_shops(root: Path | str = DEFAULT_DIR) -> list[dict]:
     return json.loads(p.read_text()) if p.exists() else []
 
 
-def unique_id(root: Path, base: str) -> str:
-    taken = {s["id"] for s in list_shops(root)}
+def unique_id(root: Path, base: str, also_taken: set | None = None) -> str:
+    taken = {s["id"] for s in list_shops(root)} | set(also_taken or ())
     i, sid = 2, base
     while sid in taken:
         sid, i = f"{base}-{i}", i + 1
     return sid
 
 
-def add_to_index(root: Path, entry: dict) -> None:
-    shops = list_shops(root) + [entry]
+def _write_index(root: Path, shops: list[dict]) -> None:
     tmp = index_path(root).with_suffix(".tmp")
     tmp.write_text(json.dumps(shops, indent=2))
     tmp.replace(index_path(root))
+
+
+def add_to_index(root: Path, entry: dict) -> None:
+    _write_index(Path(root), list_shops(root) + [entry])
+
+
+def delete_shop(root: Path | str, shop_id: str) -> None:
+    """Remove a shop: its entry, every model version, and its sample list."""
+    import shutil
+    root = Path(root)
+    entry = next((s for s in list_shops(root) if s["id"] == shop_id), None)
+    if entry is None:
+        return
+    name = entry["ref"].split("/")[0]
+    shutil.rmtree(root / name, ignore_errors=True)
+    _write_index(root, [s for s in list_shops(root) if s["id"] != shop_id])
+    reg = Registry(root)
+    m = reg.manifest()
+    m["versions"] = [v for v in m["versions"] if v["name"] != name]
+    reg._save_manifest(m)

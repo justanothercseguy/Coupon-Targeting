@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { API } from './api.js'
+import { apiFetch, json } from './api.js'
 
 // Which shop is selected. Kept in localStorage so it survives reloads, and shared by
 // every component through a tiny subscribe/notify store.
@@ -19,10 +19,11 @@ export function useSelectedShop() {
 let list = { shops: null, error: null }
 const listListeners = new Set()
 function loadShops() {
-  fetch(`${API}/shops`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`API answered ${r.status}`))))
+  apiFetch('/shops').then(json)
     .then((shops) => { list = { shops, error: null } }, (error) => { list = { shops: list.shops, error } })
     .finally(() => listListeners.forEach((fn) => fn()))
 }
+export function resetShops() { list = { shops: null, error: null }; listListeners.forEach((fn) => fn()) }
 export function useShops() {
   const state = useSyncExternalStore((fn) => { listListeners.add(fn); return () => listListeners.delete(fn) }, () => list)
   useEffect(() => { if (!list.shops && !list.error) loadShops() }, [])

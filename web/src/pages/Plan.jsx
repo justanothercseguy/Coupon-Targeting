@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Download, Search, Upload } from 'lucide-react'
-import { API } from '../lib/api.js'
+import { apiFetch, json } from '../lib/api.js'
 import { headline, money, setCurrency, toCSV } from '../lib/plan.js'
 import { TRUST, useCurrentShop } from '../lib/shops.js'
 import { TypeTag } from '../components/types.jsx'
@@ -61,7 +61,7 @@ export function Compare({ plan }) {
         <tbody>{rows.map(([label, f]) => (
           <tr key={label} className="border-b border-line/60 last:border-0">
             <td className="py-2 pr-4 text-muted">{label}</td>
-            {cols.map(([name, t], i) => <td key={name} className={`py-2 pr-4 ${i === 0 ? 'font-semibold' : ''}`}>{f(t)}</td>)}
+            {cols.map(([name, t], i) => <td key={name} className={`whitespace-nowrap py-2 pr-4 ${i === 0 ? 'font-semibold' : ''}`}>{f(t)}</td>)}
           </tr>))}</tbody>
       </table>
       <p className="mt-2 text-xs text-muted">"Most likely buyers" is the usual approach: the same number of discounts to the
@@ -70,6 +70,28 @@ export function Compare({ plan }) {
 }
 
 const PAGE = 50
+const HOLD = 'Hold back (comparison)'
+
+// When a list names things differently from the shop's past campaign, let the owner say
+// which column is which instead of losing those details.
+function ColumnMatch({ modelCols, fileCols, value, onChange, onApply, busy }) {
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted">Pick the column in your file that holds each detail. Leave "Not in my file" if it isn't there.</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {modelCols.map((m) => (
+          <label key={m} className="block text-sm"><span className="mb-1 block text-muted">{m}</span>
+            <select value={value[m] ?? ''} onChange={(e) => onChange({ ...value, [m]: e.target.value })}
+              className="w-full rounded-lg border border-line bg-panel2 px-3 py-2 outline-none focus:border-accent">
+              <option value="">Not in my file</option>
+              {fileCols.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select></label>))}
+      </div>
+      <button type="button" onClick={onApply} disabled={busy}
+        className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:brightness-110 disabled:opacity-40">
+        {busy ? 'Working…' : 'Make the plan with these matches'}</button>
+    </div>)
+}
 
 function Customers({ rows }) {
   const [tab, setTab] = useState('Send discount')
@@ -85,7 +107,8 @@ function Customers({ rows }) {
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        {[['Send discount', 'Send'], ['Skip', 'Skip'], ['all', 'Everyone']].map(([k, label]) => (
+        {[['Send discount', 'Send'], ...(rows.some((r) => r.decision === HOLD) ? [[HOLD, 'Held back']] : []),
+          ['Skip', 'Skip'], ['all', 'Everyone']].map(([k, label]) => (
           <button key={k} type="button" onClick={() => setTab(k)}
             className={`rounded-lg border px-3 py-1.5 text-sm ${tab === k ? 'border-accent bg-accent-soft' : 'border-line text-muted hover:text-ink'}`}>
             {label} ({(k === 'all' ? rows : rows.filter((r) => r.decision === k)).length.toLocaleString('en-US')})</button>))}
@@ -106,7 +129,8 @@ function Customers({ rows }) {
               <td className="py-2 pr-4">{r.customer}</td>
               <td className="py-2 pr-4">{r.decision === 'Send discount'
                 ? <span className="rounded-md bg-accent px-2 py-0.5 text-xs font-medium text-accent-ink">Send</span>
-                : <span className="text-muted">Skip</span>}</td>
+                : r.decision === HOLD ? <span className="rounded-md border border-accent/60 px-2 py-0.5 text-xs text-accent">Hold back</span>
+                  : <span className="text-muted">Skip</span>}</td>
               <td className="py-2 pr-4"><TypeTag type={r.type} /></td>
               <td className="py-2 pr-4">{(r.chance_without * 100).toFixed(1)}%</td>
               <td className="py-2 pr-4">{(r.chance_with * 100).toFixed(1)}%</td>
@@ -131,6 +155,8 @@ export default function Plan() {
   const [budget, setBudget] = useState('')
   const [offer, setOffer] = useState({})
   const [campaign, setCampaign] = useState({})
+  const [holdout, setHoldout] = useState('10')
+  const [columns, setColumns] = useState({})
   const [busy, setBusy] = useState(false)
   const [plan, setPlan] = useState(null)
   const [error, setError] = useState(null)
@@ -138,27 +164,31 @@ export default function Plan() {
   useEffect(() => {
     if (!shop) return
     setCard(null); setPlan(null); setFile(null); setError(null)
-    fetch(`${API}/shops/${shop.id}`).then((r) => r.json()).then((c) => { setCard(c); setOffer({}); setCampaign({}) }).catch(setError)
+    apiFetch(`/shops/${shop.id}`).then((r) => r.json()).then((c) => { setCard(c); setOffer({}); setCampaign({}) }).catch(setError)
   }, [shop])
 
   const useSample = async () => {
-    const r = await fetch(`${API}/shops/${shop.id}/sample-list`)
+    const r = await apiFetch(`/shops/${shop.id}/sample-list`)
     if (!r.ok) { setError(new Error('this shop has no sample list')); return }
-    setFile(new File([await r.blob()], `${shop.id}_customers.csv`, { type: 'text/csv' }))
+    chooseFile(new File([await r.blob()], `${shop.id}_customers.csv`, { type: 'text/csv' }))
   }
-  const run = async () => {
+  const chooseFile = (f) => { setFile(f); setColumns({}); setPlan(null); setError(null) }
+  const run = async (cols = columns) => {
     setBusy(true); setError(null)
     const form = new FormData()
     form.append('file', file)
     const pct = (v) => (v === '' || v == null ? null : Number(v) / 100)
     form.append('config', JSON.stringify({ budget: budget === '' ? null : Number(budget),
-      offer: { discount: pct(offer.discount), margin: pct(offer.margin), order_value: offer.order_value || null }, campaign }))
+      offer: { discount: pct(offer.discount), margin: pct(offer.margin), order_value: offer.order_value || null }, campaign,
+      holdout: holdout === '' ? 0 : Number(holdout) / 100, columns: cols }))
     try {
-      const r = await fetch(`${API}/shops/${shop.id}/plan`, { method: 'POST', body: form })
-      const body = await r.json()
-      if (!r.ok) throw new Error(body.detail)
+      const body = await json(await apiFetch(`/shops/${shop.id}/plan`, { method: 'POST', body: form }))
       setPlan(body)
-    } catch (e) { setError(e) } finally { setBusy(false) }
+      setColumns({ ...body.suggested_matches, ...cols })
+    } catch (e) {
+      setError(e)
+      if (e.detail?.suggested) setColumns({ ...e.detail.suggested, ...cols })
+    } finally { setBusy(false) }
   }
 
   if (listError) return <p className="text-sm">The API isn't reachable ({listError.message}). Start it with <code>python -m uvicorn api.main:app --port 8000</code>.</p>
@@ -192,7 +222,7 @@ export default function Plan() {
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 hover:border-accent">
             <Upload size={15} aria-hidden="true" />{file ? file.name : 'Choose file'}
-            <input type="file" accept=".csv,.txt,.xlsx,text/csv" className="hidden" onChange={(e) => e.target.files[0] && setFile(e.target.files[0])} />
+            <input type="file" accept=".csv,.txt,.xlsx,text/csv" className="hidden" onChange={(e) => e.target.files[0] && chooseFile(e.target.files[0])} />
           </label>
           <button type="button" onClick={useSample} className="text-accent hover:underline">Use a sample list</button>
         </div>
@@ -210,6 +240,8 @@ export default function Plan() {
             onChange={(v) => setOffer((o) => ({ ...o, margin: v }))} />
           {!hasOrderValue && <NumberField label="Average order value" value={offer.order_value ?? ''} placeholder={String(s.order_value)}
             onChange={(v) => setOffer((o) => ({ ...o, order_value: v }))} />}
+          <NumberField label="Hold back for comparison (%)" value={holdout} onChange={setHoldout} placeholder="0"
+            hint="A random few of the chosen customers get no discount, so you can measure what the discounts really did." />
           {campaignFields.map((f) => (
             <label key={f.name} className="block text-sm"><span className="mb-1 block text-muted">{f.label}</span>
               <select value={campaign[f.name] ?? ''} onChange={(e) => setCampaign((c) => ({ ...c, [f.name]: e.target.value }))}
@@ -217,11 +249,17 @@ export default function Plan() {
                 <option value="">Not sure</option>{f.options.map((o) => <option key={o} value={o}>{o}</option>)}
               </select></label>))}
         </div>
-        <button type="button" onClick={run} disabled={!file || busy}
+        <button type="button" onClick={() => run()} disabled={!file || busy}
           className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:brightness-110 disabled:opacity-40">
           {busy ? 'Working out who to send to…' : 'Make the plan'}</button>
         {error && <p className="mt-3 text-sm text-[#f08a8a]">{error.message}</p>}
       </Card>
+
+      {error?.detail?.model_columns && (
+        <Card title="Match your columns">
+          <ColumnMatch modelCols={error.detail.model_columns} fileCols={error.detail.file_columns} value={columns}
+            onChange={setColumns} onApply={() => run(columns)} busy={busy} />
+        </Card>)}
 
       {plan && (
         <>
@@ -232,7 +270,19 @@ export default function Plan() {
           </section>
           {plan.missing_columns.length > 0 && (
             <p className="rounded-lg border-l-2 border-accent bg-accent-soft/60 px-3 py-2 text-sm">
-              Your list has no {plan.missing_columns.join(', ')}. Those were treated as unknown, which makes the plan less sharp.</p>)}
+              Your list has no {plan.missing_columns.join(', ')}. Those were treated as unknown, which makes the plan less sharp.
+              {plan.unused_columns.length > 0 && ' If your file calls them something else, match them below.'}</p>)}
+          {plan.missing_columns.length > 0 && plan.unused_columns.length > 0 && (
+            <details className="rounded-xl border border-line bg-panel p-4" open={Object.keys(plan.suggested_matches ?? {}).length > 0}>
+              <summary className="cursor-pointer text-sm font-medium">Match your columns</summary>
+              <div className="mt-3"><ColumnMatch modelCols={plan.missing_columns} fileCols={plan.unused_columns} value={columns}
+                onChange={setColumns} onApply={() => run(columns)} busy={busy} /></div>
+            </details>)}
+          <p className="rounded-lg border-l-2 border-accent bg-accent-soft/60 px-3 py-2 text-sm">
+            <b>Next:</b> send the discount only to the customers marked <b>Send</b>
+            {plan.held_back > 0 && <> and don't contact the {plan.held_back.toLocaleString('en-US')} marked <b>Hold back</b></>}.
+            {plan.held_back > 0 ? <> After the campaign, upload who bought on <Link to="/results" className="text-accent hover:underline">Results</Link> to
+              see what the discounts really earned.</> : ' With no one held back, the real effect can\'t be measured afterwards.'}</p>
           {plan.warnings?.length > 0 && (
             <div className="rounded-lg border-l-2 border-accent bg-accent-soft/60 px-3 py-2 text-sm">
               <div className="font-medium">What we fixed in your list</div>

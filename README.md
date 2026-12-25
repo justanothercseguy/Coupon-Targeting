@@ -73,7 +73,9 @@ Returns predicted uplift, P(visit) with and without the coupon, an estimated seg
 
 ## Website (M6)
 
-A dark React site in `web/` (Vite, Tailwind, Recharts) for a shop deciding who gets a discount:
+A dark React site in `web/` (Vite, Tailwind, Recharts) for a shop deciding who gets a discount.
+Each shop owner signs in with their own account and only ever sees their own shops, lists, plans
+and results (plus two shared example shops); the API enforces this on every request.
 
 - **Dashboard**: the selected shop at a glance: its latest plan (who gets a discount, extra orders,
   discount cost, expected profit, compared with sending to the most likely buyers or to everyone),
@@ -83,12 +85,20 @@ A dark React site in `web/` (Vite, Tailwind, Recharts) for a shop deciding who g
   (comma, semicolon or tab; Excel's encodings) and Excel files. The list is checked first: missing
   columns, values that aren't numbers or yes/no, impossible negatives, categories the model hasn't
   seen and repeated customers are listed on the page and treated as unknown, never guessed.
-  Nonsense settings (a 150% discount, a negative budget) are refused.
+  Nonsense settings (a 150% discount, a negative budget) are refused. If the list names columns
+  differently from the past campaign, the page suggests matches. A random 10% of the chosen
+  customers is held back (adjustable) so the campaign can be measured afterwards.
+- **Results**: after the campaign, upload who bought (a buyers-only list works too). Comparing the
+  customers who got the discount with the random held-back ones gives the **measured** uplift,
+  extra orders and profit, each with a 95% bootstrap range, next to what the plan expected. If the
+  range includes 0 the page says "not clear yet" rather than claiming a result.
 - **Check one customer**: a short form for a quick check (4 essentials, activity filled in from the
   customer's record, the offer); shows the decision, the expected gain and the reasons.
 - **Shops**: each shop has its own model. Add one with a few settings and a CSV of a past campaign;
-  the data is checked first (see below). A switcher in the side menu picks the shop.
-- **How it works**: the four kinds of customer, the three steps, and when a discount pays.
+  the data is checked first (see below). Change a shop's money settings (order value, margin,
+  discount, contact cost, currency) any time without retraining, or delete it with its plans.
+  A switcher in the side menu picks the shop.
+- **How it works**: the four kinds of customer, the four steps, and when a discount pays.
 
 The evidence (Qini curves, intervals, paired tests, deciles, library cross-checks on Criteo and
 Hillstrom, shop models, how it's built, and the report) is a separate document in the project,
@@ -96,6 +106,14 @@ Hillstrom, shop models, how it's built, and the report) is a separate document i
 nothing is typed by hand.
 
 ![Plan a campaign: who gets a discount, compared with the usual ways](docs/media/plan.png)
+
+![Results: what the discounts really earned, measured against the held-back customers](docs/media/results.png)
+
+**Accounts and data.** Passwords are stored only as salted PBKDF2 hashes and sign-in tokens only as
+SHA-256 hashes (`uplift/shops/accounts.py`). There are no default accounts: open the site and
+create one. Accounts, added shops, plans and results live in `models/private/` (set
+`UPLIFT_PRIVATE` to move it), which is git-ignored, so a shop's customer data never ends up in the
+repository.
 
 ```bash
 python -m uplift.pipeline.export_web        # writes web/public/data/*.json (used by the evidence document)
@@ -121,7 +139,9 @@ npm test                                    # website helper tests
 4. **Plan** (`plan.py`): for a whole customer list, rank by expected gain and send to the best
    customers while it pays, up to the budget; totals and comparisons with "most likely buyers" and
    "everyone"; the main reason per customer.
-5. **One customer** (`decide.py`): send only if the expected gain is positive
+5. **Results** (`results.py`): measured effect of a campaign from the held-back customers, with
+   bootstrap intervals.
+6. **One customer** (`decide.py`): send only if the expected gain is positive
    (extra purchases × margin − discount paid on every coupon sale − contact cost) and the customer is
    within the budget; plus the details that moved the prediction and plain notes on edge cases
    (little known about the customer, discount bigger than the margin).
@@ -138,7 +158,8 @@ evidence comes out weak (purchases are rare), and the site says so.
   evaluate run on a tiny synthetic trial (`configs/ci_smoke.yaml`, checked by
   `scripts/ci_check_smoke.py`), website lint, tests and build, and a Docker build of the API.
 - **Docker:** `docker build -t uplift-api .` then
-  `docker run -p 8000:8000 -v $PWD/models/registry:/app/models/registry uplift-api`.
+  `docker run -p 8000:8000 -v $PWD/models/registry:/app/models/registry -v $PWD/models/private:/app/models/private uplift-api`
+  (the second folder keeps accounts, added shops and results between restarts).
 - **AWS:** S3 + CloudFront for the site, EC2 for the API, one domain for both. Scripts in
   `deploy/`, steps and costs in [docs/DEPLOY.md](docs/DEPLOY.md).
 - **Report:** `python -m uplift.pipeline.export_web && python -m uplift.pipeline.report_final`

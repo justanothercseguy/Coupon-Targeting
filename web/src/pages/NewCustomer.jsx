@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, ChevronUp, Mail, Pencil, Store } from 'lucide-react'
-import { API } from '../lib/api.js'
+import { apiFetch } from '../lib/api.js'
 import { TRUST, useCurrentShop } from '../lib/shops.js'
 import { TypeTag } from '../components/types.jsx'
 import { money, setCurrency } from '../lib/plan.js'
@@ -77,7 +77,7 @@ export default function NewCustomer() {
   useEffect(() => {
     if (!shop) return
     setCard(null); setRes(null)
-    fetch(`${API}/shops/${shop.id}`).then((r) => r.json()).then((c) => {
+    apiFetch(`/shops/${shop.id}`).then((r) => r.json()).then((c) => {
       setCard(c); setValues({ ...c.profiles?.[0]?.values }); setOffer({})
     }).catch(setErr)
   }, [shop])
@@ -96,7 +96,7 @@ export default function NewCustomer() {
     const timer = setTimeout(async () => {
       try {
         const clean = Object.fromEntries(Object.entries(values).filter(([, v]) => !isBlank(v)))
-        const r = await fetch(`${API}/shops/${card.id}/score`, {
+        const r = await apiFetch(`/shops/${card.id}/score`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: clean, offer }) })
         if (!r.ok) throw new Error(`API answered ${r.status}`)
         const body = await r.json()

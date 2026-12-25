@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { CircleDollarSign, ClipboardList, ShoppingBag, Ticket, UserCheck, Users } from 'lucide-react'
-import { API } from '../lib/api.js'
+import { apiFetch } from '../lib/api.js'
 import { headline, money, setCurrency } from '../lib/plan.js'
 import { TRUST, useCurrentShop } from '../lib/shops.js'
 import { TYPES, TYPE_BY_LABEL, TypeTag } from '../components/types.jsx'
@@ -89,8 +89,8 @@ export default function Dashboard() {
   useEffect(() => {
     if (!shop) return
     setCard(null); setPlan(undefined)
-    fetch(`${API}/shops/${shop.id}`).then((r) => r.json()).then(setCard)
-    fetch(`${API}/shops/${shop.id}/plan`).then((r) => (r.ok ? r.json() : null)).then(setPlan).catch(() => setPlan(null))
+    apiFetch(`/shops/${shop.id}`).then((r) => r.json()).then(setCard)
+    apiFetch(`/shops/${shop.id}/plan`).then((r) => (r.ok ? r.json() : null)).then(setPlan).catch(() => setPlan(null))
   }, [shop])
 
   if (error) return <p className="text-sm">The API isn't reachable ({error.message}). Start it with <code>python -m uvicorn api.main:app --port 8000</code>.</p>
@@ -123,7 +123,9 @@ export default function Dashboard() {
         </div>
       ) : (
         <>
-          <Card title="Latest plan" tag={card.simulated ? 'Simulated shop' : 'Estimate'}>
+          <Card title={plan.example ? 'Example plan' : 'Your latest plan'} tag={card.simulated ? 'Simulated shop' : 'Estimate'}>
+            {plan.example && <p className="mb-3 text-sm text-muted">Made from the shop's sample list. <Link to="/plan" className="text-accent hover:underline">Plan
+              your own campaign</Link> to replace it.</p>}
             <p className="mb-4 text-sm">{headline(plan)} <span className="text-muted">({plan.file}, {new Date(plan.created_at).toLocaleString()})</span></p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <Kpi Icon={Users} value={plan.n.toLocaleString('en-US')} label="Customers in the list" />

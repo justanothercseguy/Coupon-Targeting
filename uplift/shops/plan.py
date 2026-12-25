@@ -16,6 +16,7 @@ All money figures are estimates from the model and the shop's settings.
 """
 from __future__ import annotations
 
+import difflib
 import json
 import time
 from pathlib import Path
@@ -80,7 +81,7 @@ def check_list(spec: FeatureSpec, customers: pd.DataFrame, id_col: str | None, t
         dup = out[id_col].duplicated(keep="first") & out[id_col].notna()
         if dup.any():
             out = out[~dup]
-            notes.append(f"{_n(int(dup.sum()), "repeated customer ID")} ({id_col}) were removed; each customer is planned once.")
+            notes.append(f"{_n(int(dup.sum()), 'repeated customer ID')} ({id_col}) were removed; each customer is planned once.")
     for f in spec.fields:
         if f.name not in out:
             continue
@@ -90,31 +91,50 @@ def check_list(spec: FeatureSpec, customers: pd.DataFrame, id_col: str | None, t
             bad = v.isna() & s.notna() & (s.astype(str).str.strip() != "")
             if bad.any():
                 examples = ", ".join(repr(x) for x in s[bad].astype(str).unique()[:3])
-                notes.append(f"{f.label}: {_n(int(bad.sum()), "value")} that aren't numbers (e.g. {examples}); treated as unknown.")
+                notes.append(f"{f.label}: {_n(int(bad.sum()), 'value')} that aren't numbers (e.g. {examples}); treated as unknown.")
             neg = v < 0
             if f.low is not None and f.low >= 0 and neg.any():
                 v = v.mask(neg)
-                notes.append(f"{f.label}: {_n(int(neg.sum()), "negative value")}, which this detail can't have; treated as unknown.")
+                notes.append(f"{f.label}: {_n(int(neg.sum()), 'negative value')}, which this detail can't have; treated as unknown.")
             out[f.name] = v
         elif f.kind == "yesno":
             bad = as_binary(s).isna() & s.notna() & (s.astype(str).str.strip() != "")
             if bad.any():
                 examples = ", ".join(repr(x) for x in s[bad].astype(str).unique()[:3])
-                notes.append(f"{f.label}: {_n(int(bad.sum()), "value")} that aren't yes/no (e.g. {examples}); treated as unknown.")
+                notes.append(f"{f.label}: {_n(int(bad.sum()), 'value')} that aren't yes/no (e.g. {examples}); treated as unknown.")
         elif f.kind == "category":
             text = s.dropna().astype(str).str.strip()
             new = text[~text.isin([str(o) for o in f.options]) & (text != "")]
             if len(new):
                 examples = ", ".join(repr(x) for x in new.unique()[:3])
-                notes.append(f"{f.label}: {_n(len(new), "value")} the model hasn't seen (e.g. {examples}); "
+                notes.append(f"{f.label}: {_n(len(new), 'value')} the model hasn't seen (e.g. {examples}); "
                              "treated as none of the known ones.")
     return out.reset_index(drop=True), notes
 
 
+def suggest_matches(model_columns: list[str], file_columns: list[str]) -> dict:
+    """For each detail the list lacks, the most similar unused column name (if any is close)."""
+    norm = {c: slug(c).replace("_", "") for c in file_columns}
+    out, taken = {}, set()
+    for m in model_columns:
+        target = slug(m).replace("_", "")
+        best = max(((difflib.SequenceMatcher(None, target, v).ratio(), c) for c, v in norm.items() if c not in taken),
+                   default=(0, None))
+        if best[0] >= 0.6:
+            out[m] = best[1]
+            taken.add(best[1])
+    return out
+
+
 def plan(model, card: dict, customers: pd.DataFrame, budget: int | None = None, offer: dict | None = None,
-         campaign: dict | None = None) -> dict:
-    """`campaign`: values for campaign-level details (e.g. season) that apply to everyone."""
+         campaign: dict | None = None, holdout: float = 0.0, columns: dict | None = None, seed: int | None = None) -> dict:
+    """`campaign`: values for campaign-level details (e.g. season) that apply to everyone.
+    `holdout`: share of the chosen customers held back at random (not sent a discount), so the
+    campaign's real effect can be measured afterwards (see results.py).
+    `columns`: {detail the model uses: column in this list} when the list names things differently."""
     spec = FeatureSpec.from_json(card["spec"])
+    if columns:
+        customers = customers.rename(columns={v: k for k, v in columns.items() if v in customers and k != v})
     settings = {**card["settings"], **{k: v for k, v in (offer or {}).items() if v is not None}}
     truncated = max(0, len(customers) - MAX_ROWS)
     customers = customers.head(MAX_ROWS).reset_index(drop=True)
@@ -156,12 +176,21 @@ def plan(model, card: dict, customers: pd.DataFrame, budget: int | None = None, 
     chosen = chosen[gain[chosen] > 0]
     send = np.zeros(n, bool)
     send[chosen] = True
+    # Comparison group: a random share of the chosen customers is held back. Random, so the
+    # only difference between the two groups is the discount: comparing their purchase rates
+    # after the campaign measures what the discounts really did.
+    held = np.zeros(n, bool)
+    n_hold = int(round(holdout * send.sum()))
+    if n_hold:
+        rng = np.random.default_rng(seed)
+        held[rng.choice(chosen, n_hold, replace=False)] = True
+        send &= ~held
 
     rules = card["decision_rules"]
     types = np.array([segment(t, p, rules) for t, p in zip(tau, p0)])
 
     # Comparisons for the same number of discounts.
-    k = int(send.sum())
+    k = int((send | held).sum())
     likely = np.argsort(-p0)[:k]
 
     def totals(mask_or_idx):
@@ -182,7 +211,7 @@ def plan(model, card: dict, customers: pd.DataFrame, budget: int | None = None, 
 
     rows = pd.DataFrame({
         "customer": customers[id_col].astype(str) if id_col else (customers.index + 1).astype(str),
-        "decision": np.where(send, "Send discount", "Skip"), "type": [TYPE_LABEL[t] for t in types],
+        "decision": np.select([send, held], ["Send discount", "Hold back (comparison)"], "Skip"), "type": [TYPE_LABEL[t] for t in types],
         "chance_without": p0.round(4), "chance_with": p1.round(4), "uplift": tau.round(4),
         "expected_gain": gain.round(2), "main_reason": reasons})
     rows = rows.iloc[order].reset_index(drop=True)
@@ -190,11 +219,15 @@ def plan(model, card: dict, customers: pd.DataFrame, budget: int | None = None, 
     return {
         "shop": card["shop"]["name"], "simulated": card.get("simulated", False), "trust": card["trust"]["level"],
         "settings": settings, "budget": budget, "n": n, "missing_columns": missing, "warnings": warnings,
-        "unused_columns": [c for c in customers.columns if c not in names and c != id_col],
+        "unused_columns": (unused := [c for c in customers.columns if c not in names and c != id_col]),
+        "suggested_matches": suggest_matches(missing, unused),
         "types": {TYPE_LABEL[t]: int((types == t).sum()) for t in TYPE_LABEL},
-        "plan": totals(send), "send_everyone": totals(np.arange(n)), "most_likely_buyers": totals(likely),
+        "plan": totals(send), "held_back": int(held.sum()), "holdout": holdout, "send_everyone": totals(np.arange(n)), "most_likely_buyers": totals(likely),
         "curve": {"sent": curve_k.tolist(), "profit": cum[curve_k].round(2).tolist()},
         "rows": rows.to_dict("records"),
+        "_order_value": order_value[order].round(2).tolist(),
+        "_discount": discount.to_numpy()[order].round(4).tolist(),
+        "_margin": margin.to_numpy()[order].round(4).tolist(),
     }
 
 
@@ -202,6 +235,6 @@ def save_latest(result: dict, shop_id: str, plans_dir: Path, filename: str = "")
     """Keep a summary of a shop's latest plan (totals + top 10 customers) for its dashboard."""
     plans_dir = Path(plans_dir)
     plans_dir.mkdir(parents=True, exist_ok=True)
-    summary = {k: v for k, v in result.items() if k != "rows"}
+    summary = {k: v for k, v in result.items() if k != "rows" and not k.startswith("_")}
     summary.update(top=result["rows"][:10], created_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), file=filename)
     (plans_dir / f"{shop_id}.json").write_text(json.dumps(summary, indent=1))

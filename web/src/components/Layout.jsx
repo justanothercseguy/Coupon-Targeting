@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { setSelectedShop, useCurrentShop } from '../lib/shops.js'
-import { BarChart3, BookOpen, ClipboardList, LayoutDashboard, Store, Ticket, UserCheck } from 'lucide-react'
+import { resetShops, setSelectedShop, useCurrentShop } from '../lib/shops.js'
+import { signOut, useAuth } from '../lib/api.js'
+import { BarChart3, BookOpen, ClipboardCheck, ClipboardList, LayoutDashboard, LogOut, Store, Ticket, UserCheck } from 'lucide-react'
 
 // Side menu: what a shop uses (dashboard, plan, one-customer check, shops), then a short explainer.
 const GROUPS = [
   [null, [['/', 'Dashboard', LayoutDashboard], ['/plan', 'Plan a campaign', ClipboardList],
-          ['/new-customer', 'Check one customer', UserCheck], ['/shops', 'Shops', Store]]],
+          ['/results', 'Results', ClipboardCheck], ['/new-customer', 'Check one customer', UserCheck], ['/shops', 'Shops', Store]]],
   ['Learn', [['/how-it-works', 'How it works', BookOpen]]],
 ]
 
@@ -32,6 +33,16 @@ function ShopSwitcher() {
     </label>)
 }
 
+function Account() {
+  const auth = useAuth()
+  return (
+    <div className="mx-6 mb-4 flex items-center justify-between rounded-lg border border-line px-3 py-2 text-sm">
+      <span className="truncate text-muted">Signed in as <span className="text-ink">{auth?.name}</span></span>
+      <button type="button" onClick={() => { resetShops(); signOut() }} title="Sign out" aria-label="Sign out"
+        className="text-muted hover:text-ink"><LogOut size={16} aria-hidden="true" /></button>
+    </div>)
+}
+
 export default function Layout() {
   return (
     <div className="min-h-screen md:flex">
@@ -52,6 +63,7 @@ export default function Layout() {
               {items.map(([to, label, Icon]) => <Item key={to} to={to} label={label} Icon={Icon} />)}
             </div>))}
         </nav>
+        <Account />
         <div className="hidden px-6 pb-6 text-[11px] leading-relaxed text-muted/70 md:block">
           <BarChart3 size={14} className="mb-1" aria-hidden="true" />
           Money figures are estimates from each shop's model and settings. The demo store is simulated.

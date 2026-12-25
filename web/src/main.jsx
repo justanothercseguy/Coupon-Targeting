@@ -8,11 +8,17 @@ import NewCustomer from './pages/NewCustomer.jsx'
 import Plan from './pages/Plan.jsx'
 import HowItWorks from './pages/HowItWorks.jsx'
 import Shops from './pages/Shops.jsx'
+import Results from './pages/Results.jsx'
+import Login from './pages/Login.jsx'
+import { useAuth } from './lib/api.js'
 
-// HashRouter: works as static files on S3/CloudFront with no server rewrites.
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <HashRouter>
+// Signed out: only the sign-in page. Keyed by owner so nothing from one account's
+// session (shop list, plans) carries over to the next.
+function App() {
+  const auth = useAuth()
+  if (!auth) return <Login />
+  return (
+    <HashRouter key={auth.name}>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Dashboard />} />
@@ -20,8 +26,11 @@ createRoot(document.getElementById('root')).render(
           <Route path="plan" element={<Plan />} />
           <Route path="how-it-works" element={<HowItWorks />} />
           <Route path="shops" element={<Shops />} />
+          <Route path="results" element={<Results />} />
         </Route>
       </Routes>
-    </HashRouter>
-  </StrictMode>,
-)
+    </HashRouter>)
+}
+
+// HashRouter: works as static files on S3/CloudFront with no server rewrites.
+createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>)

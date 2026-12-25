@@ -114,10 +114,13 @@ def client(tmp_path_factory, campaign):
     import os
     os.environ["UPLIFT_REGISTRY"] = str(reg_dir)
     os.environ["UPLIFT_PLANS"] = str(reg_dir / "plans")
+    os.environ["UPLIFT_PRIVATE"] = str(tmp_path_factory.mktemp("private"))
     from api.main import app
     with TestClient(app) as c:
+        token = c.post("/auth/signup", json={"name": "owner1", "password": "correct horse"}).json()["token"]
+        c.headers["Authorization"] = f"Bearer {token}"
         yield c
-    del os.environ["UPLIFT_REGISTRY"], os.environ["UPLIFT_PLANS"]
+    del os.environ["UPLIFT_REGISTRY"], os.environ["UPLIFT_PLANS"], os.environ["UPLIFT_PRIVATE"]
 
 
 def test_api_shops(client, campaign):
@@ -201,3 +204,76 @@ def test_api_reads_real_exports(client, campaign):
         r = client.post("/shops/corner_shop/plan", files={"file": ("l.csv", io.BytesIO(semicolon), "text/csv")},
                         data={"config": json.dumps(cfg)})
         assert r.status_code == 400, cfg
+
+
+def test_owners_only_see_their_own_shops(client, campaign):
+    csv = campaign.head(6000).to_csv(index=False).encode()
+    cfg = {"name": "Private shop", "mapping": MAPPING, "settings": {}}
+    r = client.post("/shops", files={"file": ("c.csv", io.BytesIO(csv), "text/csv")}, data={"config": json.dumps(cfg)})
+    sid = r.json()["id"]
+    assert sid in [s["id"] for s in client.get("/shops").json()]
+    # Signed out: nothing about shops.
+    anon = {"Authorization": ""}
+    assert client.get("/shops", headers=anon).status_code == 401
+    assert client.get(f"/shops/{sid}/sample-list", headers=anon).status_code == 401
+    # Another owner: sees the built-in shop but not this one, and can't touch it.
+    other = client.post("/auth/signup", json={"name": "owner2", "password": "another pass"}).json()["token"]
+    h = {"Authorization": f"Bearer {other}"}
+    ids = [s["id"] for s in client.get("/shops", headers=h).json()]
+    assert "corner_shop" in ids and sid not in ids
+    for method, path in [("get", f"/shops/{sid}"), ("get", f"/shops/{sid}/sample-list"), ("get", f"/shops/{sid}/plans"),
+                         ("post", f"/shops/{sid}/score"), ("delete", f"/shops/{sid}"), ("patch", f"/shops/{sid}/settings")]:
+        kw = {"json": {}} if method in ("post", "patch") else {}
+        assert getattr(client, method)(path, headers=h, **kw).status_code == 404, path
+    # Wrong password, short password, taken name.
+    assert client.post("/auth/login", json={"name": "owner2", "password": "nope nope"}).status_code == 401
+    assert client.post("/auth/signup", json={"name": "owner3", "password": "short"}).status_code == 400
+    assert client.post("/auth/signup", json={"name": "owner2", "password": "another pass"}).status_code == 400
+    # The owner can change settings (checked) and delete; built-in shops can't be changed.
+    assert client.patch(f"/shops/{sid}/settings", json={"margin": 0.45, "currency": "₹"}).json()["margin"] == 0.45
+    assert client.get(f"/shops/{sid}").json()["settings"]["currency"] == "₹"
+    assert client.patch(f"/shops/{sid}/settings", json={"discount": 2}).status_code == 400
+    assert client.patch("/shops/corner_shop/settings", json={"margin": 0.4}).status_code == 403
+    assert client.delete("/shops/corner_shop").status_code == 403
+    assert client.delete(f"/shops/{sid}").status_code == 200
+    assert sid not in [s["id"] for s in client.get("/shops").json()]
+
+
+def test_holdout_and_measured_results(client, campaign):
+    customers = campaign.drop(columns=["Coupon sent", "Bought"]).head(3000)
+    csv = customers.to_csv(index=False).encode()
+    r = client.post("/shops/corner_shop/plan", files={"file": ("l.csv", io.BytesIO(csv), "text/csv")},
+                    data={"config": json.dumps({"holdout": 0.2})}).json()
+    rows = pd.DataFrame(r["rows"])
+    sent, held = (rows["decision"] == "Send discount").sum(), (rows["decision"] == "Hold back (comparison)").sum()
+    assert held == r["held_back"] > 0 and abs(held / (sent + held) - 0.2) < 0.01
+    # Simulate the campaign: discounted customers buy more.
+    rng = np.random.default_rng(1)
+    p = np.where(rows["decision"] == "Send discount", 0.30, 0.10)
+    after = pd.DataFrame({"Customer ID": rows["customer"], "Purchased": np.where(rng.random(len(rows)) < p, "yes", "no")})
+    res = client.post(f"/shops/corner_shop/plans/{r['plan_id']}/results",
+                      files={"file": ("after.csv", io.BytesIO(after.to_csv(index=False).encode()), "text/csv")}).json()
+    assert res["outcome_column"] == "Purchased" and res["matched"] == len(rows)
+    lo, hi = res["uplift_ci"]
+    assert lo < 0.20 < hi and lo > 0                     # true effect 0.20 is inside the interval
+    plans = client.get("/shops/corner_shop/plans").json()
+    assert plans[0]["plan_id"] == r["plan_id"] and plans[0]["results"]["matched"] == len(rows)
+    assert client.get(f"/shops/corner_shop/plans/{r['plan_id']}/list").status_code == 200
+    assert client.get("/shops/corner_shop/plans/../../x/list").status_code == 404
+
+
+def test_column_matching(client, campaign):
+    customers = campaign.drop(columns=["Coupon sent", "Bought"]).head(200)
+    renamed = customers.rename(columns={"Orders last year": "orders_last_yr", "Basket value": "basket_val"})
+    csv = renamed.to_csv(index=False).encode()
+    r = client.post("/shops/corner_shop/plan", files={"file": ("l.csv", io.BytesIO(csv), "text/csv")}).json()
+    assert r["suggested_matches"] == {"Orders last year": "orders_last_yr", "Basket value": "basket_val"}
+    cols = {"columns": r["suggested_matches"]}
+    r2 = client.post("/shops/corner_shop/plan", files={"file": ("l.csv", io.BytesIO(csv), "text/csv")},
+                     data={"config": json.dumps(cols)}).json()
+    assert "Orders last year" not in r2["missing_columns"]
+    # Nothing matches: the error lists both sides so the page can offer matching.
+    odd = customers.copy()
+    odd.columns = [f"col{i}" for i in range(len(odd.columns))]
+    r3 = client.post("/shops/corner_shop/plan", files={"file": ("o.csv", io.BytesIO(odd.to_csv(index=False).encode()), "text/csv")})
+    assert r3.status_code == 400 and "model_columns" in r3.json()["detail"]

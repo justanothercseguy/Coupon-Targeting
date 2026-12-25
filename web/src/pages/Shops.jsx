@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, Store, Upload, XCircle } from 'lucide-react'
-import { API } from '../lib/api.js'
+import { apiFetch, json } from '../lib/api.js'
 import { TRUST, setSelectedShop, useCurrentShop, useShops } from '../lib/shops.js'
 
 // Every shop has its own model, because a coupon works differently in every business.
@@ -25,14 +25,63 @@ function Checks({ checks }) {
     </ul>)
 }
 
-function ShopCard({ s, current, onUse }) {
+// Money settings only enter the profit sums, so they can change any time without retraining.
+function EditSettings({ s, onSaved }) {
+  const [card, setCard] = useState(null)
+  const [values, setValues] = useState(null)
+  const [error, setError] = useState(null)
+  const [saved, setSaved] = useState(false)
+  useEffect(() => {
+    apiFetch(`/shops/${s.id}`).then(json).then((c) => {
+      setCard(c)
+      setValues({ ...Object.fromEntries(SETTINGS.filter(([k]) => k !== 'budget_share').map(([k, , scale]) => [k, +(c.settings[k] * scale).toFixed(4)])),
+        currency: c.settings.currency ?? '' })
+    }).catch(setError)
+  }, [s.id])
+  const save = async () => {
+    setError(null); setSaved(false)
+    const body = Object.fromEntries(SETTINGS.filter(([k]) => k !== 'budget_share').map(([k, , scale]) => [k, Number(values[k]) / scale]))
+    try {
+      await json(await apiFetch(`/shops/${s.id}/settings`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, currency: values.currency }) }))
+      setSaved(true); onSaved()
+    } catch (e) { setError(e) }
+  }
+  if (!card || !values) return error ? <p className="mt-3 text-sm text-[#f08a8a]">{error.message}</p> : null
+  return (
+    <div className="mt-3 space-y-3 border-t border-line pt-3">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="block text-sm"><span className="mb-1 block text-muted">Currency symbol</span>
+          <input value={values.currency} maxLength={4} onChange={(e) => setValues((v) => ({ ...v, currency: e.target.value }))}
+            className="w-full rounded-lg border border-line bg-panel2 px-3 py-2 outline-none focus:border-accent" /></label>
+        {SETTINGS.filter(([k]) => k !== 'budget_share').map(([k, label]) => (
+          <label key={k} className="block text-sm"><span className="mb-1 block text-muted">{label}</span>
+            <input type="number" value={values[k]} onChange={(e) => setValues((v) => ({ ...v, [k]: e.target.value }))}
+              className="w-full rounded-lg border border-line bg-panel2 px-3 py-2 tabular-nums outline-none focus:border-accent" /></label>))}
+      </div>
+      <div className="flex items-center gap-3 text-sm">
+        <button type="button" onClick={save} className="rounded-lg bg-accent px-3 py-1.5 font-semibold text-accent-ink hover:brightness-110">Save settings</button>
+        {saved && <span className="text-[#5fd36f]">Saved. New plans use these settings.</span>}
+        {error && <span className="text-[#f08a8a]">{error.message}</span>}
+      </div>
+    </div>)
+}
+
+function ShopCard({ s, current, onUse, onChanged }) {
   const t = TRUST[s.trust]
+  const [editing, setEditing] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [error, setError] = useState(null)
+  const remove = async () => {
+    try { await json(await apiFetch(`/shops/${s.id}`, { method: 'DELETE' })); onChanged() } catch (e) { setError(e) }
+  }
   return (
     <div className={`rounded-2xl border bg-panel p-5 ${current ? 'border-accent' : 'border-line'}`}>
       <div className="flex flex-wrap items-center gap-2">
         <Store size={18} className="text-accent" aria-hidden="true" />
         <h3 className="font-semibold">{s.name}</h3>
         {s.simulated && <span className="rounded bg-accent-soft px-1.5 text-[11px] font-medium uppercase text-accent">Simulated</span>}
+        {s.builtin && <span className="rounded bg-panel2 px-1.5 text-[11px] uppercase text-muted">Example</span>}
         <span className={`rounded px-1.5 text-[11px] ${t.cls}`}>{t.label}</span>
       </div>
       <p className="mt-2 text-sm text-muted">{s.description}</p>
@@ -40,6 +89,17 @@ function ShopCard({ s, current, onUse }) {
       <button type="button" onClick={onUse} disabled={current}
         className={`mt-3 rounded-lg px-3 py-1.5 text-sm ${current ? 'bg-panel2 text-muted' : 'bg-accent font-medium text-accent-ink hover:brightness-110'}`}>
         {current ? 'Selected' : 'Use this shop'}</button>
+      {!s.builtin && (
+        <span className="ml-3 inline-flex gap-3 text-sm">
+          <button type="button" onClick={() => setEditing(!editing)} className="text-accent hover:underline">{editing ? 'Close settings' : 'Edit settings'}</button>
+          {confirming ? (
+            <span className="inline-flex gap-2">Delete this shop, its plans and results?
+              <button type="button" onClick={remove} className="font-medium text-[#f08a8a] hover:underline">Yes, delete</button>
+              <button type="button" onClick={() => setConfirming(false)} className="text-muted hover:underline">Cancel</button></span>
+          ) : <button type="button" onClick={() => setConfirming(true)} className="text-muted hover:text-[#f08a8a]">Delete</button>}
+        </span>)}
+      {error && <p className="mt-2 text-sm text-[#f08a8a]">{error.message}</p>}
+      {editing && <EditSettings s={s} onSaved={onChanged} />}
     </div>)
 }
 
@@ -63,7 +123,7 @@ function AddShop({ onDone }) {
     setFile(f); setInfo(null); setResult(null); setError(null)
     const form = new FormData(); form.append('file', f)
     try {
-      const r = await fetch(`${API}/shops/inspect`, { method: 'POST', body: form })
+      const r = await apiFetch(`/shops/inspect`, { method: 'POST', body: form })
       const body = await r.json()
       if (!r.ok) throw new Error(body.detail)
       setInfo(body)
@@ -87,7 +147,7 @@ function AddShop({ onDone }) {
     form.append('file', file)
     form.append('config', JSON.stringify({ name, mapping, settings: { ...conv, currency } }))
     try {
-      const r = await fetch(`${API}/shops`, { method: 'POST', body: form })
+      const r = await apiFetch(`/shops`, { method: 'POST', body: form })
       const body = await r.json()
       if (!r.ok) throw new Error(body.detail)
       setResult(body)
@@ -192,11 +252,12 @@ export default function Shops() {
       <div>
         <h1 className="text-3xl font-semibold">Shops</h1>
         <p className="mt-1 max-w-3xl text-muted">A coupon works differently in every business, so each shop gets its own
-          model, trained on its own past campaign, with its own prices and budget.</p>
+          model, trained on its own past campaign, with its own prices and budget. The shops you add are only visible to you;
+          the two example shops are shared by everyone.</p>
       </div>
       {error && <p className="text-sm">The API isn't reachable ({error.message}). Start it with <code>python -m uvicorn api.main:app --port 8000</code>.</p>}
       <div className="grid gap-4 md:grid-cols-2">
-        {shops?.map((s) => <ShopCard key={s.id} s={s} current={shop?.id === s.id} onUse={() => use(s.id)} />)}
+        {shops?.map((s) => <ShopCard key={s.id} s={s} current={shop?.id === s.id} onUse={() => use(s.id)} onChanged={reload} />)}
       </div>
       <AddShop onDone={(id) => { reload(); setSelectedShop(id) }} />
     </div>)

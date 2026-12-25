@@ -24,3 +24,5 @@ apply_update.py
 .env
 .env.*
 coupon-*/
+# Accounts, shops added on the site, their plans and results: never committed.
+models/private/

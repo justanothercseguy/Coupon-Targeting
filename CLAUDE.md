@@ -269,6 +269,7 @@ Be ready to explain simply:
 - [x] M4 Business layer (profit curves, budget optimiser, wasted coupons, holdout: docs/BUSINESS.md, summarised in docs/REPORT.md)
 - [x] M5 Production (pipeline, registry, API, batch scoring): docs/PRODUCTION.md
 - [x] M6 Website (dark, for a shop deciding who gets a discount: Dashboard per shop, Plan a campaign (customer list -> who to send to, cost, profit, CSV), Check one customer, Shops, How it works)
+- [x] Real-shop features: owner accounts (server-enforced, each owner sees only their shops), measured results from a random held-back group (bootstrap CIs), edit settings without retraining, delete a shop, column matching, messy-file checks, CSV/Excel import, currency per shop
 - [x] Evidence lives only in docs/evidence.html (uplift/pipeline/export_evidence.py), not on the site
 - [x] Shops (uplift/shops/): any shop's past campaign -> data checks (block if no control group, too little data, non-random coupons; suggests a random test) -> own X-learner + bootstrap CIs -> profit-based decisions with reasons. Built-in: Demo store (SIMULATED, 17 signals) and Hillstrom email test (real, weak evidence)
 - [~] M7 Ship (CI, Docker, demo video, docs/REPORT.md done; AWS deploy scripted in deploy/ + docs/DEPLOY.md, not yet run: needs an AWS account)

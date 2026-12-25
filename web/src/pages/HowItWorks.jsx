@@ -6,6 +6,7 @@ const STEPS = [
   ['Learn from a past campaign', 'Upload a campaign where some customers got a discount at random and others didn\'t. Comparing similar customers with and without the discount shows what the discount really changed.'],
   ['Check the data first', 'If nobody was held back, there are too few customers, or the discount went to hand-picked people, the tool refuses to train and suggests a small random test instead. A confident wrong answer costs more than no answer.'],
   ['Plan the next campaign', 'For each customer on today\'s list it estimates their chance to buy with and without a discount, and sends the discount only where the extra orders pay for it.'],
+  ['Measure what really happened', 'A random few of the chosen customers are held back (no discount). After the campaign, upload who bought: comparing the two groups shows what the discounts actually earned, with a 95% range. That result is measured, not estimated, and it tells you whether to keep trusting the plan.'],
 ]
 
 export default function HowItWorks() {
@@ -33,7 +34,7 @@ export default function HowItWorks() {
       </section>
 
       <section>
-        <h2 className="mb-3 text-lg font-semibold">Three steps</h2>
+        <h2 className="mb-3 text-lg font-semibold">Four steps</h2>
         <ol className="space-y-3">
           {STEPS.map(([title, text], i) => (
             <li key={title} className="flex gap-3 rounded-xl border border-line bg-panel p-4">
@@ -56,7 +57,10 @@ export default function HowItWorks() {
         <h2 className="mb-2 text-lg font-semibold text-ink">Where the numbers come from</h2>
         <p>The demo store is simulated (no public data records browsing, carts and past coupons together with random discounts),
           and is labelled as such. The method itself was tested on real randomized experiments (Criteo, 14 million users;
-          Hillstrom, 64,000 customers); that evidence is in the project's docs/evidence.html. All money figures are estimates.</p>
+          Hillstrom, 64,000 customers); that evidence is in the project's docs/evidence.html. Money figures on plans are
+          estimates; the Results page shows measured ones from your own campaigns.</p>
+        <p className="mt-2">Your shops, customer lists, plans and results are stored on the computer running the service and only
+          shown to your account. The two example shops are shared by everyone.</p>
       </section>
     </div>)
 }
