@@ -1,13 +1,13 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { BarChart3, Boxes, FileText, FlaskConical, Gamepad2, LayoutDashboard, PlayCircle, Ticket, UserPlus, Users } from 'lucide-react'
+import { setSelectedShop, useCurrentShop } from '../lib/shops.js'
+import { BarChart3, FileText, Gamepad2, Store, LayoutDashboard, PlayCircle, Ticket, UserPlus, Users } from 'lucide-react'
 
 // Side menu: the dashboard and the live form first (what a marketing team would use),
 // then the pages that explain and prove the method.
 const GROUPS = [
-  [null, [['/', 'Dashboard', LayoutDashboard], ['/new-customer', 'Score new customer', UserPlus],
+  [null, [['/', 'Dashboard', LayoutDashboard], ['/new-customer', 'Score a customer', UserPlus], ['/shops', 'Shops', Store],
           ['/score', 'Score test customers', Users]]],
   ['Explain', [['/replay', 'Campaign replay', PlayCircle], ['/beat-the-model', 'Beat the model', Gamepad2]]],
-  ['Evidence', [['/proof', 'Proof', FlaskConical], ['/built', "How it's built", Boxes], ['/report', 'Report', FileText]]],
 ]
 
 function Item({ to, label, Icon }) {
@@ -18,6 +18,19 @@ function Item({ to, label, Icon }) {
         : 'text-muted hover:bg-panel2 hover:text-ink'}`}>
       <Icon size={17} strokeWidth={1.8} aria-hidden="true" />{label}
     </NavLink>)
+}
+
+// Which shop's model and settings the scoring page uses. Hidden if the API is down.
+function ShopSwitcher() {
+  const { shops, shop } = useCurrentShop()
+  if (!shops?.length) return null
+  return (
+    <label className="mx-6 mb-4 block text-xs text-muted">Shop
+      <select value={shop?.id ?? ''} onChange={(e) => setSelectedShop(e.target.value)}
+        className="mt-1 w-full rounded-lg border border-line bg-panel2 px-2 py-1.5 text-sm text-ink outline-none focus:border-accent">
+        {shops.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+    </label>)
 }
 
 export default function Layout() {
@@ -32,6 +45,7 @@ export default function Layout() {
           <div className="leading-tight"><div className="font-semibold">Coupon Uplift</div>
             <div className="text-xs text-muted">causal ML targeting</div></div>
         </div>
+        <ShopSwitcher />
         <nav className="pb-6">
           {GROUPS.map(([title, items]) => (
             <div key={title ?? 'main'} className="mb-3">
@@ -39,6 +53,9 @@ export default function Layout() {
               {items.map(([to, label, Icon]) => <Item key={to} to={to} label={label} Icon={Icon} />)}
             </div>))}
         </nav>
+        <a href="./evidence.html" target="_blank" rel="noreferrer"
+          className="mx-6 mb-4 flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm text-muted hover:border-accent hover:text-ink">
+          <FileText size={16} strokeWidth={1.8} aria-hidden="true" />Evidence document</a>
         <div className="hidden px-6 pb-6 text-[11px] leading-relaxed text-muted/70 md:block">
           <BarChart3 size={14} className="mb-1" aria-hidden="true" />
           Offline evaluation on randomized-trial data (Criteo, Hillstrom) and synthetic data.

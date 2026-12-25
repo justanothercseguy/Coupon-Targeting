@@ -7,10 +7,8 @@ import Dashboard from './pages/Dashboard.jsx'
 import NewCustomer from './pages/NewCustomer.jsx'
 import Replay from './pages/Replay.jsx'
 import BeatModel from './pages/BeatModel.jsx'
-import Proof from './pages/Proof.jsx'
 import Score from './pages/Score.jsx'
-import Built from './pages/Built.jsx'
-import Report from './pages/Report.jsx'
+import Shops from './pages/Shops.jsx'
 
 // HashRouter: works as static files on S3/CloudFront with no server rewrites.
 createRoot(document.getElementById('root')).render(
@@ -22,10 +20,8 @@ createRoot(document.getElementById('root')).render(
           <Route path="new-customer" element={<NewCustomer />} />
           <Route path="replay" element={<Replay />} />
           <Route path="beat-the-model" element={<BeatModel />} />
-          <Route path="proof" element={<Proof />} />
           <Route path="score" element={<Score />} />
-          <Route path="built" element={<Built />} />
-          <Route path="report" element={<Report />} />
+          <Route path="shops" element={<Shops />} />
         </Route>
       </Routes>
     </HashRouter>

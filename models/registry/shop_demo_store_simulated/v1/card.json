@@ -1,0 +1,441 @@
+{
+  "shop": {
+    "name": "Demo store (simulated)",
+    "description": "120,000 simulated customers in a randomized coupon campaign, 17 signals per customer."
+  },
+  "simulated": true,
+  "spec": [
+    {
+      "name": "new_customer",
+      "kind": "yesno",
+      "label": "New customer",
+      "group": "essential",
+      "options": [],
+      "typical": false,
+      "low": null,
+      "high": null,
+      "help": "never bought before"
+    },
+    {
+      "name": "days_since_last_order",
+      "kind": "number",
+      "label": "Days since last order",
+      "group": "essential",
+      "options": [],
+      "typical": 42.0,
+      "low": 1,
+      "high": 365,
+      "help": ""
+    },
+    {
+      "name": "orders_last_year",
+      "kind": "number",
+      "label": "Orders in the last year",
+      "group": "essential",
+      "options": [],
+      "typical": 4.0,
+      "low": 0,
+      "high": 20,
+      "help": ""
+    },
+    {
+      "name": "avg_order_value",
+      "kind": "number",
+      "label": "Average order value",
+      "group": "essential",
+      "options": [],
+      "typical": 37.0,
+      "low": 5,
+      "high": 300,
+      "help": ""
+    },
+    {
+      "name": "sessions_last_30_days",
+      "kind": "number",
+      "label": "Site visits, last 30 days",
+      "group": "activity",
+      "options": [],
+      "typical": 4.0,
+      "low": 0,
+      "high": 20,
+      "help": ""
+    },
+    {
+      "name": "abandoned_cart",
+      "kind": "yesno",
+      "label": "Left items in cart",
+      "group": "activity",
+      "options": [],
+      "typical": false,
+      "low": null,
+      "high": null,
+      "help": ""
+    },
+    {
+      "name": "wishlist_items",
+      "kind": "number",
+      "label": "Wishlist items",
+      "group": "activity",
+      "options": [],
+      "typical": 1.0,
+      "low": 0,
+      "high": 10,
+      "help": ""
+    },
+    {
+      "name": "email_open_rate",
+      "kind": "number",
+      "label": "Opens our emails",
+      "group": "activity",
+      "options": [],
+      "typical": 0.31,
+      "low": 0,
+      "high": 1,
+      "help": "share of emails opened; blank if no email on file"
+    },
+    {
+      "name": "coupons_received",
+      "kind": "number",
+      "label": "Coupons received before",
+      "group": "activity",
+      "options": [],
+      "typical": 2.0,
+      "low": 0,
+      "high": 12,
+      "help": ""
+    },
+    {
+      "name": "coupons_redeemed",
+      "kind": "number",
+      "label": "Coupons used before",
+      "group": "activity",
+      "options": [],
+      "typical": 0.0,
+      "low": 0,
+      "high": 12,
+      "help": ""
+    },
+    {
+      "name": "full_price_share",
+      "kind": "number",
+      "label": "Buys at full price",
+      "group": "activity",
+      "options": [],
+      "typical": 0.69,
+      "low": 0,
+      "high": 1,
+      "help": "share of past orders without a discount"
+    },
+    {
+      "name": "return_rate",
+      "kind": "number",
+      "label": "Returns",
+      "group": "activity",
+      "options": [],
+      "typical": 0.07,
+      "low": 0,
+      "high": 1,
+      "help": "share of orders returned"
+    },
+    {
+      "name": "device",
+      "kind": "category",
+      "label": "Device",
+      "group": "more",
+      "options": [
+        "mobile",
+        "desktop",
+        "app"
+      ],
+      "typical": "mobile",
+      "low": null,
+      "high": null,
+      "help": ""
+    },
+    {
+      "name": "came_from",
+      "kind": "category",
+      "label": "Came from",
+      "group": "more",
+      "options": [
+        "search",
+        "social",
+        "direct",
+        "email",
+        "referral"
+      ],
+      "typical": "search",
+      "low": null,
+      "high": null,
+      "help": ""
+    },
+    {
+      "name": "discount_pct",
+      "kind": "number",
+      "label": "Discount",
+      "group": "offer",
+      "options": [],
+      "typical": 15.0,
+      "low": 5,
+      "high": 30,
+      "help": ""
+    },
+    {
+      "name": "margin_pct",
+      "kind": "number",
+      "label": "Product margin",
+      "group": "offer",
+      "options": [],
+      "typical": 30.0,
+      "low": 10,
+      "high": 60,
+      "help": ""
+    },
+    {
+      "name": "season",
+      "kind": "category",
+      "label": "Timing",
+      "group": "offer",
+      "options": [
+        "normal",
+        "payday",
+        "festival"
+      ],
+      "typical": "normal",
+      "low": null,
+      "high": null,
+      "help": ""
+    }
+  ],
+  "settings": {
+    "order_value": 50.0,
+    "margin": 0.5,
+    "discount": 0.1,
+    "contact_cost": 0.05,
+    "budget_share": 0.3
+  },
+  "mapping": {
+    "treatment": "got_coupon",
+    "outcome": "bought",
+    "features": [
+      "new_customer",
+      "days_since_last_order",
+      "orders_last_year",
+      "avg_order_value",
+      "sessions_last_30_days",
+      "abandoned_cart",
+      "wishlist_items",
+      "email_open_rate",
+      "coupons_received",
+      "coupons_redeemed",
+      "full_price_share",
+      "return_rate",
+      "device",
+      "came_from",
+      "discount_pct",
+      "margin_pct",
+      "season"
+    ]
+  },
+  "offer_columns": {
+    "discount": "discount_pct",
+    "margin": "margin_pct"
+  },
+  "order_value_column": "avg_order_value",
+  "important_fields": [
+    "abandoned_cart",
+    "orders_last_year",
+    "full_price_share",
+    "days_since_last_order",
+    "email_open_rate"
+  ],
+  "importance": {
+    "abandoned_cart": 0.02256,
+    "orders_last_year": 0.01633,
+    "full_price_share": 0.01196,
+    "days_since_last_order": 0.01177,
+    "email_open_rate": 0.01122,
+    "wishlist_items": 0.00995,
+    "return_rate": 0.00784,
+    "sessions_last_30_days": 0.00776,
+    "avg_order_value": 0.0072,
+    "discount_pct": 0.00665,
+    "season": 0.0061,
+    "margin_pct": 0.00485,
+    "came_from": 0.00445,
+    "coupons_redeemed": 0.00424,
+    "coupons_received": 0.00402,
+    "device": 0.00289,
+    "new_customer": 0.0
+  },
+  "profiles": [
+    {
+      "name": "Cart abandoner",
+      "values": {
+        "new_customer": "no",
+        "days_since_last_order": 45,
+        "orders_last_year": 3,
+        "avg_order_value": 42,
+        "sessions_last_30_days": 9,
+        "abandoned_cart": "yes",
+        "wishlist_items": 3,
+        "email_open_rate": 0.4,
+        "coupons_received": 3,
+        "coupons_redeemed": 1,
+        "full_price_share": 0.6,
+        "return_rate": 0.05,
+        "device": "mobile",
+        "came_from": "social"
+      }
+    },
+    {
+      "name": "Loyal full-price buyer",
+      "values": {
+        "new_customer": "no",
+        "days_since_last_order": 12,
+        "orders_last_year": 11,
+        "avg_order_value": 85,
+        "sessions_last_30_days": 8,
+        "abandoned_cart": "no",
+        "wishlist_items": 1,
+        "email_open_rate": 0.55,
+        "coupons_received": 4,
+        "coupons_redeemed": 0,
+        "full_price_share": 0.95,
+        "return_rate": 0.03,
+        "device": "app",
+        "came_from": "direct"
+      }
+    },
+    {
+      "name": "Discount hunter",
+      "values": {
+        "new_customer": "no",
+        "days_since_last_order": 30,
+        "orders_last_year": 7,
+        "avg_order_value": 28,
+        "sessions_last_30_days": 6,
+        "abandoned_cart": "no",
+        "wishlist_items": 2,
+        "email_open_rate": 0.7,
+        "coupons_received": 6,
+        "coupons_redeemed": 6,
+        "full_price_share": 0.1,
+        "return_rate": 0.08,
+        "device": "mobile",
+        "came_from": "email"
+      }
+    },
+    {
+      "name": "Brand-new visitor",
+      "values": {
+        "new_customer": "yes",
+        "sessions_last_30_days": 3,
+        "abandoned_cart": "no",
+        "wishlist_items": 1,
+        "coupons_received": 0,
+        "coupons_redeemed": 0,
+        "device": "mobile",
+        "came_from": "search"
+      }
+    },
+    {
+      "name": "Unhappy returner",
+      "values": {
+        "new_customer": "no",
+        "days_since_last_order": 120,
+        "orders_last_year": 4,
+        "avg_order_value": 60,
+        "sessions_last_30_days": 1,
+        "abandoned_cart": "no",
+        "wishlist_items": 0,
+        "email_open_rate": 0.02,
+        "coupons_received": 5,
+        "coupons_redeemed": 0,
+        "full_price_share": 0.7,
+        "return_rate": 0.45,
+        "device": "desktop",
+        "came_from": "direct"
+      }
+    }
+  ],
+  "checks": {
+    "status": "ok",
+    "items": [
+      {
+        "level": "ok",
+        "title": "Enough data",
+        "detail": "60,137 with a coupon (13,806 bought), 59,863 without (13,193 bought)."
+      },
+      {
+        "level": "ok",
+        "title": "Coupons look random",
+        "detail": "Details don't predict who got a coupon (AUC 0.49)."
+      }
+    ],
+    "test_plan": {
+      "per_group": 6736,
+      "detect_pts": 0.02,
+      "base_rate": 0.2204,
+      "text": "Send a coupon to 6,736 randomly chosen customers and hold back another 6,736 (choose who gets one by coin flip, not by who seems likely to buy). That is enough to detect a 2-point lift on a 22.0% purchase rate."
+    },
+    "n": 120000,
+    "n_treated": 60137,
+    "n_control": 59863,
+    "treatment_auc": 0.495,
+    "max_smd": 0.012
+  },
+  "trust": {
+    "level": "reliable",
+    "text": "The model ranks held-out customers better than random (Qini 95% interval above 0)."
+  },
+  "metrics": {
+    "qini": {
+      "estimate": 0.08061706996167131,
+      "ci_low": 0.06841560239693771,
+      "ci_high": 0.09518512653221356,
+      "n_boot": 100
+    },
+    "uplift_at_10": {
+      "estimate": 0.1261415525114155,
+      "ci_low": 0.09593478097067089,
+      "ci_high": 0.15478168179734647,
+      "n_boot": 100
+    },
+    "uplift_at_20": {
+      "estimate": 0.1084342537422795,
+      "ci_low": 0.08832378110217111,
+      "ci_high": 0.12755502846273647,
+      "n_boot": 100
+    },
+    "uplift_at_30": {
+      "estimate": 0.08397054734006265,
+      "ci_low": 0.06641473844058628,
+      "ci_high": 0.09969956364861825,
+      "n_boot": 100
+    },
+    "headline": "qini=0.0806 [0.0684, 0.0952], uplift@10=12.61 pts"
+  },
+  "decision_rules": {
+    "target_share": 0.3,
+    "target_threshold": 0.02624700442583703,
+    "sure_thing_share": 0.2,
+    "sure_thing_cutoff": 0.3516025692399904,
+    "calibration_rows": 8400
+  },
+  "data": {
+    "n_rows": 120000,
+    "n_fit": 75600,
+    "n_calibration": 8400,
+    "n_test": 36000,
+    "treated_share": 0.5011416666666667,
+    "purchase_rate": 0.22499166666666667
+  },
+  "fit_seconds": 5.9,
+  "note": "SIMULATED data: illustrates the method, not a real shop's results.",
+  "name": "shop_demo_store_simulated",
+  "version": 1,
+  "ref": "shop_demo_store_simulated/v1",
+  "created_at": "2026-12-25T07:26:53Z",
+  "git_commit": "074bb6f"
+}

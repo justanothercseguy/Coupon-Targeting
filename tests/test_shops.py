@@ -1,0 +1,141 @@
+"""Shops: data checks, feature spec, training, decisions and the API."""
+import io
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from uplift.models import SLearner
+from uplift.pipeline.registry import Registry
+from uplift.pipeline.train_final import decision_rules
+from uplift.shops.checks import check, random_test_plan
+from uplift.shops.decide import decide, economics
+from uplift.shops.simulate import sample_campaign
+from uplift.shops.spec import FeatureSpec, suggest_roles
+from uplift.shops.train import list_shops, train_shop
+
+MAPPING = {"treatment": "Coupon sent", "outcome": "Bought",
+           "features": ["Months as customer", "Orders last year", "Basket value", "Visits last month",
+                        "Abandoned cart", "Newsletter opens %", "Region", "Loyalty member"]}
+
+
+def _xy(df):
+    spec = FeatureSpec.infer(df, MAPPING["features"])
+    t = (df["Coupon sent"] == "Yes").to_numpy(int)
+    y = (df["Bought"] == "Yes").to_numpy(int)
+    return spec.encode(df), t, y
+
+
+@pytest.fixture(scope="module")
+def campaign():
+    return sample_campaign(8000)
+
+
+def test_random_campaign_passes(campaign):
+    X, t, y = _xy(campaign)
+    assert check(X, t, y)["status"] == "ok"
+
+
+def test_no_control_group_is_blocked(campaign):
+    X, t, y = _xy(campaign)
+    out = check(X, np.ones_like(t), y)
+    assert out["status"] == "blocked" and "No comparison group" in out["items"][0]["title"]
+
+
+def test_too_little_data_is_blocked(campaign):
+    X, t, y = _xy(campaign.head(300))
+    assert check(X, t, y)["status"] == "blocked"
+
+
+def test_non_random_coupons_are_blocked(campaign):
+    X, t, y = _xy(campaign)
+    picked = (X["orders_last_year"] > X["orders_last_year"].median()).to_numpy(int)  # only frequent buyers
+    out = check(X, picked, y)
+    assert out["status"] == "blocked"
+    assert any(i["title"] == "Coupons don't look random" for i in out["items"])
+
+
+def test_test_plan_grows_for_smaller_effects():
+    assert random_test_plan(0.1, 0.01)["per_group"] > random_test_plan(0.1, 0.02)["per_group"] > 0
+
+
+def test_spec_handles_missing_and_unseen_values(campaign):
+    spec = FeatureSpec.infer(campaign, MAPPING["features"])
+    X = spec.encode(pd.DataFrame([{"Region": "Mars", "Orders last year": 3}]))
+    assert list(X.columns) == spec.columns()
+    region = [c for c in X.columns if c.startswith("region__")]
+    assert (X[region] == 0).all(axis=None)                   # unseen category: all zeros
+    assert X["basket_value"].isna().all()                    # not given: unknown
+    assert X["abandoned_cart"].isna().all()
+
+
+def test_suggested_roles(campaign):
+    roles = suggest_roles(campaign)
+    assert roles["treatment"] == "Coupon sent" and roles["outcome"] == "Bought"
+    assert "Customer ID" in roles["ignore"]
+
+
+def test_economics():
+    m = economics(uplift=0.10, p1=0.5, order_value=100, margin=0.4, discount=0.1, contact_cost=0.5)
+    assert m["extra_profit"] == pytest.approx(4.0) and m["coupon_cost"] == pytest.approx(5.0)
+    assert m["expected_gain"] == pytest.approx(-1.5)
+
+
+def test_train_and_decide(campaign, tmp_path):
+    out = train_shop(campaign, MAPPING, {"order_value": 30, "margin": 0.5, "discount": 0.1}, "Test shop",
+                     registry=tmp_path)
+    assert out["status"] == "trained" and out["trust"]["level"] in {"reliable", "weak"}
+    assert list_shops(tmp_path)[0]["id"] == "test_shop"
+    model, card = Registry(tmp_path).load(out["ref"])
+    r = decide(model, card, {"Abandoned cart": "Yes", "Orders last year": 0})
+    assert set(r) >= {"uplift", "send_coupon", "money", "drivers", "notes", "segment"}
+    assert decide(model, card, {})["notes"]                  # nothing known: says so
+
+
+def test_blocked_data_trains_nothing(campaign, tmp_path):
+    df = campaign.assign(**{"Coupon sent": "Yes"})
+    assert train_shop(df, MAPPING, {}, "Everyone", registry=tmp_path)["status"] == "blocked"
+    assert list_shops(tmp_path) == []
+
+
+@pytest.fixture(scope="module")
+def client(tmp_path_factory, campaign):
+    # A tiny production model so the API starts, plus one shop.
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame(rng.normal(size=(2000, 12)), columns=[f"f{i}" for i in range(12)]).astype("float32")
+    t, y = rng.integers(0, 2, 2000), rng.integers(0, 2, 2000)
+    m = SLearner(seed=0, n_estimators=10, min_child_samples=50).fit(X, t, y)
+    reg_dir = tmp_path_factory.mktemp("registry")
+    Registry(reg_dir).register("prod", m, {"features": list(X.columns), "decision_rules": decision_rules(m, X, 0.3, 0.2)},
+                               promote=True)
+    train_shop(campaign, MAPPING, {}, "Corner shop", registry=reg_dir)
+    import os
+    os.environ["UPLIFT_REGISTRY"] = str(reg_dir)
+    from api.main import app
+    with TestClient(app) as c:
+        yield c
+    del os.environ["UPLIFT_REGISTRY"]
+
+
+def test_api_shops(client, campaign):
+    shops = client.get("/shops").json()
+    assert [s["id"] for s in shops] == ["corner_shop"]
+    card = client.get("/shops/corner_shop").json()
+    assert card["spec"] and card["profiles"] and card["trust"]["level"]
+    r = client.post("/shops/corner_shop/score", json={"values": {"Abandoned cart": "Yes"}, "offer": {"discount": 0.2}})
+    assert r.status_code == 200 and isinstance(r.json()["send_coupon"], bool)
+    assert client.get("/shops/nope").status_code == 404
+
+
+def test_api_upload(client, campaign):
+    csv = campaign.head(6000).to_csv(index=False).encode()
+    info = client.post("/shops/inspect", files={"file": ("c.csv", io.BytesIO(csv), "text/csv")}).json()
+    assert info["suggested"]["treatment"] == "Coupon sent"
+    cfg = {"name": "Uploaded", "mapping": MAPPING, "settings": {"margin": 0.4}}
+    r = client.post("/shops", files={"file": ("c.csv", io.BytesIO(csv), "text/csv")}, data={"config": json.dumps(cfg)})
+    assert r.status_code == 200 and r.json()["status"] == "trained"
+    bad = {**cfg, "mapping": {**MAPPING, "features": ["Bought"]}}
+    r = client.post("/shops", files={"file": ("c.csv", io.BytesIO(csv), "text/csv")}, data={"config": json.dumps(bad)})
+    assert r.status_code == 400

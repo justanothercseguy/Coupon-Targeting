@@ -6,6 +6,11 @@
     POST /score/batch     up to 10,000 customers in one call
     POST /score/readable  one NEW customer described in plain terms (months since last
                           purchase, spend, ...), scored by the Hillstrom model
+    GET  /shops                 every shop with its own model (built-in and added)
+    GET  /shops/{id}            one shop: form fields, settings, checks, trust, metrics
+    POST /shops/{id}/score      one customer for that shop -> decision, money, reasons
+    POST /shops/inspect         a past-campaign CSV -> its columns + suggested roles
+    POST /shops                 CSV + settings -> checks, then trains that shop's model
 
 The production model is loaded ONCE at startup (lifespan), not per request: loading
 takes far longer than scoring. Set UPLIFT_REGISTRY to point at another registry folder.
@@ -18,14 +23,21 @@ import time
 from contextlib import asynccontextmanager
 from typing import Literal
 
+import io
+import json
+
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from uplift.pipeline.registry import DEFAULT_DIR, Registry
 from uplift.readable import hillstrom_features
 from uplift.serving import score_frame
+from uplift.shops.decide import decide
+from uplift.shops.spec import suggest_roles
+from uplift.shops.train import list_shops, train_shop
 
 STATE: dict = {}
 MAX_BATCH = 10_000
@@ -35,6 +47,8 @@ MAX_BATCH = 10_000
 async def lifespan(app: FastAPI):
     reg = Registry(os.environ.get("UPLIFT_REGISTRY", DEFAULT_DIR))
     t0 = time.perf_counter()
+    STATE["registry"] = reg
+    STATE["shops"] = {}  # shop id -> (model, card), loaded on first use
     STATE["model"], STATE["card"] = reg.load()
     STATE["load_seconds"] = time.perf_counter() - t0
     # Second model for the readable form. Optional: if it isn't registered the rest
@@ -55,7 +69,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get("UPLIFT_CORS_ORIGINS",
                                  "http://localhost:5173,http://localhost:4173").split(","),
-    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+    allow_methods=["GET", "POST"], allow_headers=["*"])
 
 
 class Customer(BaseModel):
@@ -136,3 +150,86 @@ def readable_card():
     if "readable_card" not in STATE:
         raise HTTPException(503, "readable-details model is not registered")
     return STATE["readable_card"]
+
+
+# ---------- shops: one model per shop ------------------------------------------------
+
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+CARD_FIELDS = ["shop", "simulated", "spec", "settings", "profiles", "checks", "trust", "metrics", "data",
+               "decision_rules", "important_fields", "note", "ref", "created_at", "offer_columns"]
+
+
+def _shop(shop_id: str):
+    if shop_id not in STATE["shops"]:
+        entry = next((s for s in list_shops(STATE["registry"].root) if s["id"] == shop_id), None)
+        if entry is None:
+            raise HTTPException(404, f"no shop called {shop_id!r}")
+        STATE["shops"][shop_id] = STATE["registry"].load(entry["ref"])
+    return STATE["shops"][shop_id]
+
+
+@app.get("/shops")
+def shops():
+    out = []
+    for s in list_shops(STATE["registry"].root):
+        _, card = _shop(s["id"])
+        out.append({**s, "description": card["shop"]["description"], "headline": card["metrics"]["headline"],
+                    "n_rows": card["data"]["n_rows"], "details": len(card["spec"])})
+    return out
+
+
+@app.get("/shops/{shop_id}")
+def shop(shop_id: str):
+    _, card = _shop(shop_id)
+    return {"id": shop_id, **{k: card.get(k) for k in CARD_FIELDS}}
+
+
+class ShopCustomer(BaseModel):
+    values: dict = Field(default_factory=dict, description="details in the shop's own column names; leave out unknowns")
+    offer: dict | None = Field(None, description="override the shop's order_value, margin, discount or contact_cost")
+
+
+@app.post("/shops/{shop_id}/score")
+def shop_score(shop_id: str, c: ShopCustomer):
+    model, card = _shop(shop_id)
+    allowed = {"order_value", "margin", "discount", "contact_cost"}
+    offer = {k: float(v) for k, v in (c.offer or {}).items() if k in allowed and v is not None}
+    return {**decide(model, card, dict(c.values), offer), "shop": shop_id}
+
+
+async def _read_csv(file: UploadFile) -> pd.DataFrame:
+    raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "file is larger than 50 MB")
+    try:
+        return pd.read_csv(io.BytesIO(raw))
+    except Exception as e:
+        raise HTTPException(400, f"couldn't read this as a CSV file: {e}")
+
+
+@app.post("/shops/inspect")
+async def shop_inspect(file: UploadFile = File(...)):
+    df = await _read_csv(file)
+    cols = [{"name": c, "unique": int(df[c].nunique()), "missing": round(float(df[c].isna().mean()), 3),
+             "examples": [str(v) for v in df[c].dropna().unique()[:4]]} for c in df.columns]
+    return {"rows": len(df), "columns": cols, "suggested": suggest_roles(df)}
+
+
+@app.post("/shops")
+async def shop_create(file: UploadFile = File(...), config: str = Form(...)):
+    """config (JSON): {"name", "mapping": {"treatment", "treated_value"?, "outcome",
+    "positive_value"?, "features": [...]}, "settings": {...}}"""
+    df = await _read_csv(file)
+    try:
+        cfg = json.loads(config)
+        mapping, name = cfg["mapping"], cfg["name"].strip()
+        missing = [c for c in [mapping["treatment"], mapping["outcome"], *mapping["features"]] if c not in df]
+    except (ValueError, KeyError, AttributeError) as e:
+        raise HTTPException(400, f"bad config: {e}")
+    if not name or missing or not mapping["features"]:
+        raise HTTPException(400, f"need a name, at least one detail column, and columns that exist (missing: {missing})")
+    if mapping["treatment"] == mapping["outcome"] or {mapping["treatment"], mapping["outcome"]} & set(mapping["features"]):
+        raise HTTPException(400, "the coupon and purchase columns must be different and not used as details")
+    # Training takes seconds: run it off the event loop so other requests keep working.
+    return await run_in_threadpool(train_shop, df, mapping, cfg.get("settings") or {}, name,
+                                   registry=STATE["registry"].root)

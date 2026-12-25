@@ -1,0 +1,18 @@
+[
+  {
+    "id": "demo_store_simulated",
+    "name": "Demo store (simulated)",
+    "ref": "shop_demo_store_simulated/v1",
+    "simulated": true,
+    "trust": "reliable",
+    "created_at": "2026-12-25T07:26:53Z"
+  },
+  {
+    "id": "hillstrom_email_test_real",
+    "name": "Hillstrom email test (real)",
+    "ref": "shop_hillstrom_email_test_real/v1",
+    "simulated": false,
+    "trust": "weak",
+    "created_at": "2026-12-25T07:26:56Z"
+  }
+]

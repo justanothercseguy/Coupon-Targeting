@@ -1,9 +1,9 @@
 # Coupon targeting with causal ML (uplift modelling)
 
-![Campaign replay: same budget, buy-likelihood targeting vs uplift targeting](docs/media/replay.gif)
+![Dashboard: last scoring run, simulated profit curve, customer types](docs/media/dashboard.png)
 
-[80-second tour of the site (MP4)](docs/media/demo.mp4) · [Technical report](docs/REPORT.md) ·
-[Methods explained](docs/METHODS.md) · [Deploying to AWS](docs/DEPLOY.md)
+[2-minute tour of the site (MP4)](docs/media/demo.mp4) · [Evidence document (HTML)](docs/evidence.html) ·
+[Technical report](docs/REPORT.md) · [Methods explained](docs/METHODS.md) · [Deploying to AWS](docs/DEPLOY.md)
 
 Most coupon campaigns target the people most likely to buy. Many of them would have
 bought anyway, so the coupon is wasted, and some buy *less* when contacted. This
@@ -37,7 +37,7 @@ scikit-uplift is used only to download datasets and to cross-check our numbers.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                                              # 23 tests
+python -m pytest -q
 python -m uplift.pipeline.run_experiment configs/synthetic.yaml  # ~1 min
 python -m uplift.pipeline.run_experiment configs/hillstrom_visit.yaml
 python -m uplift.pipeline.run_experiment configs/criteo_dev_visit.yaml   # ~8 min, 1.4M rows
@@ -69,19 +69,58 @@ Returns predicted uplift, P(visit) with and without the coupon, an estimated seg
 
 ## Website (M6)
 
-A React site in `web/` (Vite, Tailwind, Recharts). Every number on it comes from JSON written by
-`python -m uplift.pipeline.export_web` from the results files; nothing is typed by hand.
+A dark React site in `web/` (Vite, Tailwind, Recharts) for *using* the model:
+
+- **Dashboard** (home): the last batch scoring run on 14M Criteo users, a simulated profit curve,
+  customer types, and the scored test customers.
+- **Score a customer**: should this customer get a coupon? A short form (4 essentials), their
+  activity filled in from their record and shown as a one-line summary (editable), the offer
+  (discount, margin, timing), and optional extra details. Every detail is optional: blank means
+  unknown. The answer shows the decision, the expected gain per coupon, and what moved the uplift.
+- **Shops**: a coupon works differently in every business, so each shop has its own model. Add a
+  shop with a few settings and a CSV of a past campaign; the data is checked first (see below).
+  A switcher in the side menu picks whose model and settings are used.
+- **Campaign replay** and **Beat the model** explain the idea; **Score test customers** calls the
+  Criteo model through the API.
+
+The evidence (Qini curves, intervals, paired tests, deciles, library cross-checks, shop models,
+how it's built, and the report) is a separate document, [docs/evidence.html](docs/evidence.html),
+also linked from the site. Every number on the site and in that document comes from JSON or model
+cards written by scripts; nothing is typed by hand.
+
+![Score a customer](docs/media/score-customer.png)
 
 ```bash
-python -m uplift.pipeline.export_web      # writes web/public/data/*.json
-cd web && npm install && npm run dev      # http://localhost:5173
-npm test                                  # campaign and game logic tests
+python -m uplift.pipeline.export_web        # writes web/public/data/*.json
+python -m uplift.shops.build_demo           # built-in shops + web/public/sample_campaign.csv
+python -m uplift.pipeline.export_evidence   # writes docs/evidence.html (+ a copy for the site)
+uvicorn api.main:app --port 8000            # the API (scoring and shops)
+cd web && npm install && npm run dev        # http://localhost:5173
+npm test                                    # campaign and game logic tests
 ```
 
-Pages: Dashboard (home: last scoring run, simulated profit curve, customer types, scored customers), Score new customer (type readable details, live decision from a second model trained on Hillstrom via `POST /score/readable`), Campaign replay (synthetic data, true effects known), Beat the model (Hillstrom),
-Proof (Qini curves, CIs, paired test, deciles, library cross-check), Score a customer (calls the
-FastAPI service, start it with `uvicorn api.main:app --port 8000`; falls back to precomputed
-scores if the API is down), How it's built, and Technical report.
+### Shops: one model per business
+
+`uplift/shops/` turns any shop's past campaign into its own uplift model:
+
+1. **Columns** (`spec.py`): suggests which column is the coupon flag, the purchase and IDs; the user
+   confirms. Numbers, yes/no and categories are encoded automatically; missing values stay unknown.
+2. **Checks before training** (`checks.py`): no uncontacted group, too little data, or coupons that
+   weren't random (customer details predict who got one) all **block** training, because uplift
+   can't be learned from such data. Instead the site suggests a random test and how many customers
+   it needs. Smaller problems (slight imbalance) are shown as warnings.
+3. **Training** (`train.py`): 70/30 split, our X-learner on LightGBM, Qini and uplift@k with 95%
+   bootstrap intervals on the held-out part. "Reliable" only if the Qini interval is above 0.
+4. **Decision** (`decide.py`): send only if the expected gain is positive
+   (extra purchases × margin − discount paid on every coupon sale − contact cost) and the customer is
+   within the budget; plus the details that moved the prediction and plain notes on edge cases
+   (little known about the customer, discount bigger than the margin).
+
+Built-in shops: **Demo store (simulated)**, 120,000 simulated customers with 17 signals (browsing,
+cart, coupon history, full-price share, returns, discount, margin, timing). No public dataset records
+these together with random coupons, so it is simulated and labelled as such; it shows the method,
+not real results. **Hillstrom email test (real)** is the real experiment through the same steps; its
+evidence comes out weak (purchases are rare), and the site says so.
 
 ## Ship (M7)
 

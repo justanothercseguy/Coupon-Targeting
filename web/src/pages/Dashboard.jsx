@@ -186,7 +186,7 @@ export default function Dashboard() {
           </p>
         </div>
         <Link to="/new-customer" className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink hover:brightness-110">
-          <UserPlus size={17} aria-hidden="true" />Score new customer</Link>
+          <UserPlus size={17} aria-hidden="true" />Score a customer</Link>
       </div>
 
       <Card title="Last scoring run" tag="Real" right={<span className="text-xs text-muted">model {data.model}</span>}>
@@ -231,7 +231,7 @@ export default function Dashboard() {
             <div><div className="text-xs text-muted">Profit per {int(S.assumptions.scale_to)} <span className="text-accent">(simulated)</span></div>
               <div className="tabular-nums">{int(S.x_learner.profit)} vs {int(S.response.profit)}</div></div>
           </div>
-          <Link to="/proof" className="mt-4 inline-block text-sm text-accent hover:underline">See the full proof</Link>
+          <a href="./evidence.html" target="_blank" rel="noreferrer" className="mt-4 inline-block text-sm text-accent hover:underline">See the evidence document</a>
         </Card>
         <Card title="Models in the registry">
           <ul className="space-y-3">
@@ -263,7 +263,7 @@ export default function Dashboard() {
         right={<Link to="/score" className="text-sm text-accent hover:underline">Score one live</Link>}>
         {cust ? <CustomerTable customers={cust.customers} /> : <Loading />}
         <p className="mt-3 text-xs text-muted">Held-out Criteo users the model never saw in training. Their 12 features are
-          anonymised by Criteo, so to try your own customer use "Score new customer".</p>
+          anonymised by Criteo, so to try your own customer use "Score a customer".</p>
       </Card>
     </div>)
 }

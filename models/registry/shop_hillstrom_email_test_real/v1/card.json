@@ -1,0 +1,286 @@
+{
+  "shop": {
+    "name": "Hillstrom email test (real)",
+    "description": "Real experiment: 42,693 customers randomly sent a women's-merchandise email or nothing; outcome = purchase within two weeks. The 'coupon' here is the email (no discount)."
+  },
+  "simulated": false,
+  "spec": [
+    {
+      "name": "recency",
+      "kind": "number",
+      "label": "Months since last purchase",
+      "group": "essential",
+      "options": [],
+      "typical": 5.0,
+      "low": 1.0,
+      "high": 12.0,
+      "help": ""
+    },
+    {
+      "name": "history",
+      "kind": "number",
+      "label": "Spent in the past year ($)",
+      "group": "essential",
+      "options": [],
+      "typical": 158.46,
+      "low": 29.99,
+      "high": 1214.6928000000012,
+      "help": ""
+    },
+    {
+      "name": "mens",
+      "kind": "yesno",
+      "label": "Bought men's items",
+      "group": "essential",
+      "options": [],
+      "typical": true,
+      "low": null,
+      "high": null,
+      "help": ""
+    },
+    {
+      "name": "womens",
+      "kind": "yesno",
+      "label": "Bought women's items",
+      "group": "essential",
+      "options": [],
+      "typical": true,
+      "low": null,
+      "high": null,
+      "help": ""
+    },
+    {
+      "name": "newbie",
+      "kind": "yesno",
+      "label": "New customer (last 12 months)",
+      "group": "essential",
+      "options": [],
+      "typical": true,
+      "low": null,
+      "high": null,
+      "help": ""
+    },
+    {
+      "name": "zip_code",
+      "kind": "category",
+      "label": "Area",
+      "group": "more",
+      "options": [
+        "Surburban",
+        "Urban",
+        "Rural"
+      ],
+      "typical": "Surburban",
+      "low": null,
+      "high": null,
+      "help": ""
+    },
+    {
+      "name": "channel",
+      "kind": "category",
+      "label": "Bought through",
+      "group": "more",
+      "options": [
+        "Phone",
+        "Web",
+        "Multichannel"
+      ],
+      "typical": "Phone",
+      "low": null,
+      "high": null,
+      "help": ""
+    }
+  ],
+  "settings": {
+    "order_value": 110.0,
+    "margin": 0.3,
+    "discount": 0.0,
+    "contact_cost": 0.01,
+    "budget_share": 0.3
+  },
+  "mapping": {
+    "treatment": "email",
+    "treated_value": "Womens E-Mail",
+    "outcome": "bought",
+    "features": [
+      "recency",
+      "history",
+      "mens",
+      "womens",
+      "newbie",
+      "zip_code",
+      "channel"
+    ]
+  },
+  "offer_columns": {},
+  "order_value_column": null,
+  "important_fields": [
+    "history",
+    "recency",
+    "womens",
+    "newbie",
+    "zip_code"
+  ],
+  "importance": {
+    "history": 0.01162,
+    "recency": 0.00463,
+    "womens": 0.00279,
+    "newbie": 0.00273,
+    "zip_code": 0.0026,
+    "mens": 0.00217,
+    "channel": 0.00204
+  },
+  "profiles": [
+    {
+      "name": "Customer 1 from your data",
+      "values": {
+        "recency": 12,
+        "history": 348.25,
+        "mens": 1,
+        "womens": 0,
+        "newbie": 0,
+        "zip_code": "Rural",
+        "channel": "Multichannel"
+      }
+    },
+    {
+      "name": "Customer 2 from your data",
+      "values": {
+        "recency": 3,
+        "history": 480.74,
+        "mens": 1,
+        "womens": 0,
+        "newbie": 1,
+        "zip_code": "Urban",
+        "channel": "Phone"
+      }
+    },
+    {
+      "name": "Customer 3 from your data",
+      "values": {
+        "recency": 2,
+        "history": 160.71,
+        "mens": 0,
+        "womens": 1,
+        "newbie": 1,
+        "zip_code": "Surburban",
+        "channel": "Web"
+      }
+    },
+    {
+      "name": "Customer 4 from your data",
+      "values": {
+        "recency": 1,
+        "history": 220.07,
+        "mens": 0,
+        "womens": 1,
+        "newbie": 1,
+        "zip_code": "Surburban",
+        "channel": "Web"
+      }
+    },
+    {
+      "name": "Customer 5 from your data",
+      "values": {
+        "recency": 2,
+        "history": 107.33,
+        "mens": 1,
+        "womens": 0,
+        "newbie": 1,
+        "zip_code": "Surburban",
+        "channel": "Web"
+      }
+    },
+    {
+      "name": "Customer 6 from your data",
+      "values": {
+        "recency": 9,
+        "history": 289.99,
+        "mens": 1,
+        "womens": 0,
+        "newbie": 0,
+        "zip_code": "Urban",
+        "channel": "Phone"
+      }
+    }
+  ],
+  "checks": {
+    "status": "ok",
+    "items": [
+      {
+        "level": "ok",
+        "title": "Enough data",
+        "detail": "21,387 with a coupon (189 bought), 21,306 without (122 bought)."
+      },
+      {
+        "level": "ok",
+        "title": "Coupons look random",
+        "detail": "Details don't predict who got a coupon (AUC 0.50)."
+      }
+    ],
+    "test_plan": {
+      "per_group": 389,
+      "detect_pts": 0.02,
+      "base_rate": 0.01,
+      "text": "Send a coupon to 389 randomly chosen customers and hold back another 389 (choose who gets one by coin flip, not by who seems likely to buy). That is enough to detect a 2-point lift on a 1.0% purchase rate."
+    },
+    "n": 42693,
+    "n_treated": 21387,
+    "n_control": 21306,
+    "treatment_auc": 0.497,
+    "max_smd": 0.009
+  },
+  "trust": {
+    "level": "weak",
+    "text": "The model can't be shown to beat random targeting on held-out customers. Use its scores with care, or run a bigger random test."
+  },
+  "metrics": {
+    "qini": {
+      "estimate": 0.035640425365582595,
+      "ci_low": -0.10137222553589846,
+      "ci_high": 0.1467536719426976,
+      "n_boot": 100
+    },
+    "uplift_at_10": {
+      "estimate": 0.007496947496947497,
+      "ci_low": -0.0012397758040582243,
+      "ci_high": 0.0195571988846915,
+      "n_boot": 100
+    },
+    "uplift_at_20": {
+      "estimate": 0.006093752668418369,
+      "ci_low": -0.0012768147785732957,
+      "ci_high": 0.01230793475873948,
+      "n_boot": 100
+    },
+    "uplift_at_30": {
+      "estimate": 0.005179620143123793,
+      "ci_low": -0.0008855117432651178,
+      "ci_high": 0.010050208373865195,
+      "n_boot": 100
+    },
+    "headline": "qini=0.0356 [-0.1014, 0.1468], uplift@10=0.75 pts"
+  },
+  "decision_rules": {
+    "target_share": 0.3,
+    "target_threshold": 0.00733424521733956,
+    "sure_thing_share": 0.2,
+    "sure_thing_cutoff": 0.006567566834375601,
+    "calibration_rows": 2989
+  },
+  "data": {
+    "n_rows": 42693,
+    "n_fit": 26896,
+    "n_calibration": 2989,
+    "n_test": 12808,
+    "treated_share": 0.5009486332654065,
+    "purchase_rate": 0.007284566556578362
+  },
+  "fit_seconds": 1.8,
+  "note": "Trained on this shop's own past campaign. Offline estimate, not a measured business result.",
+  "name": "shop_hillstrom_email_test_real",
+  "version": 1,
+  "ref": "shop_hillstrom_email_test_real/v1",
+  "created_at": "2026-12-25T07:26:56Z",
+  "git_commit": "074bb6f"
+}

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useData, int, pts } from '../lib/data.js'
 import { campaignResult, groupOf, targetedSet } from '../lib/campaign.js'
 import { H1, Loading, Note, Stat, Swatch } from '../components/ui.jsx'
@@ -107,7 +106,7 @@ export default function Replay() {
           <h3 className="mb-2 font-semibold">On real data: Criteo, 14.0M users (randomized trial)</h3>
           {visit ? (<p>Targeting the top 10%, the X-learner found <b>{pts(visit.a)}</b> of real visit uplift against <b>{pts(visit.b)}</b> for
             buy-likelihood targeting: a gain of {pts(visit.diff)} (95% CI {pts(visit.diff_ci_low)} to {pts(visit.diff_ci_high)}).
-            For purchases, buy-likelihood targeting did slightly better. <Link className="underline" to="/proof">See the proof</Link>.</p>) : <Loading />}
+            For purchases, buy-likelihood targeting did slightly better. <a className="underline" href="./evidence.html" target="_blank" rel="noreferrer">See the evidence</a>.</p>) : <Loading />}
         </div>
       </div>
     </div>
