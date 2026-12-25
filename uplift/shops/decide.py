@@ -77,7 +77,11 @@ def decide(model, card: dict, row: dict, offer: dict | None = None) -> dict:
             row = {**row, col: settings[key] * 100}
     X = spec.encode(pd.DataFrame([row]))
     tau = float(model.predict_uplift(X)[0])
-    p0, p1 = (float(a[0]) for a in model.predict_outcomes(X))
+    p0 = float(model.predict_outcomes(X)[0][0])
+    # The X-learner's uplift comes from its own effect models, not from the difference of
+    # its two outcome models, so the two needn't agree. Show one consistent story:
+    # P(buy with coupon) = P(buy without) + uplift, kept between 0 and 1.
+    p1 = min(max(p0 + tau, 0.0), 1.0)
     order_value = row.get(card.get("order_value_column") or "", None)
     order_value = settings["order_value"] if _missing(order_value) else float(order_value)
     money = economics(tau, p1, order_value, settings["margin"], settings["discount"], settings["contact_cost"])
