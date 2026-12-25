@@ -5,7 +5,11 @@ __pycache__/
 results/*.joblib
 .venv/
 results/*/scores_seed*.npz
-models/registry/*/v*/model.joblib
+# Trained models are small (a few MB) and committed so a fresh clone runs.
+# Shops added through the site stay local:
+models/registry/shop_*/
+!models/registry/shop_demo_store_simulated/
+!models/registry/shop_hillstrom_email_test_real/
 results/batch_scores/
 /results/ci_smoke/
 web/node_modules/
