@@ -51,8 +51,8 @@ instance when you are not showing the project, and set a billing alert.
      `AllViewerExceptHostHeader`.
 5. **Site.** From your machine:
    `SITE_BUCKET=<site-bucket> CF_DISTRIBUTION_ID=<id> ./deploy/deploy_site.sh`
-6. **Check.** Open the CloudFront URL, go to "Score a customer" and press Score: the
-   result line should say "live API". `https://<cloudfront-domain>/health` should
+6. **Check.** Open the CloudFront URL, go to "Plan a campaign", press "Use a sample list"
+   and "Make the plan": a plan should appear. `https://<cloudfront-domain>/health` should
    show the model version.
 
 ## Without AWS

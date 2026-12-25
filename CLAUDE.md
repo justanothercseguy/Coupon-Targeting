@@ -268,8 +268,8 @@ Be ready to explain simply:
 - [x] M3 Rigour (synthetic, deciles, CIs, Hillstrom, 5 seeds; docs/METHODS.md; X-learner matches CausalML exactly)
 - [x] M4 Business layer (profit curves, budget optimiser, wasted coupons, holdout: docs/BUSINESS.md, summarised in docs/REPORT.md)
 - [x] M5 Production (pipeline, registry, API, batch scoring): docs/PRODUCTION.md
-- [x] M6 Website (dark; Dashboard, Score a customer, Shops, Campaign replay, Beat the model, Score test customers; data exported by uplift/pipeline/export_web.py)
-- [x] Evidence moved off the site into docs/evidence.html (uplift/pipeline/export_evidence.py)
+- [x] M6 Website (dark, for a shop deciding who gets a discount: Dashboard per shop, Plan a campaign (customer list -> who to send to, cost, profit, CSV), Check one customer, Shops, How it works)
+- [x] Evidence lives only in docs/evidence.html (uplift/pipeline/export_evidence.py), not on the site
 - [x] Shops (uplift/shops/): any shop's past campaign -> data checks (block if no control group, too little data, non-random coupons; suggests a random test) -> own X-learner + bootstrap CIs -> profit-based decisions with reasons. Built-in: Demo store (SIMULATED, 17 signals) and Hillstrom email test (real, weak evidence)
 - [~] M7 Ship (CI, Docker, demo video, docs/REPORT.md done; AWS deploy scripted in deploy/ + docs/DEPLOY.md, not yet run: needs an AWS account)
 

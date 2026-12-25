@@ -30,11 +30,15 @@ def economics(uplift: float, p1: float, order_value: float, margin: float, disco
             "expected_gain": extra - cost - contact_cost}
 
 
+HARM = -0.005   # an estimated drop of more than half a point counts as "better left alone"
+
+
 def segment(uplift: float, p0: float, rules: dict) -> str:
-    """Estimated customer type (see uplift/serving.py for the same rule on Criteo)."""
+    """Estimated customer type (like uplift/serving.py on Criteo, but a tiny negative
+    estimate is treated as noise rather than as 'contact puts them off')."""
     if uplift >= rules["target_threshold"]:
         return "persuadable"
-    if uplift < 0:
+    if uplift < HARM:
         return "sleeping_dog"
     if p0 >= rules["sure_thing_cutoff"]:
         return "sure_thing"

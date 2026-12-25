@@ -8,14 +8,18 @@
   2. "Hillstrom email test (real)": the real Hillstrom experiment (women's email vs no
      email, outcome = purchase), trained through exactly the same path as an uploaded shop.
   3. web/public/sample_campaign.csv: a simulated past campaign to try "Add a shop" with.
+  4. A first plan for each built-in shop (its sample customer list, budget 500), so the
+     dashboard has something to show: models/plans/<shop>.json.
 """
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 
 from uplift.data.datasets import DATA_HOME
 from uplift.pipeline.registry import DEFAULT_DIR, ROOT, Registry
 
+from .plan import plan, save_latest
 from .simulate import DEMO_FIELDS, DEMO_PROFILES, demo_store, sample_campaign
 from .spec import FeatureSpec
 from .train import list_shops, train_shop
@@ -75,6 +79,12 @@ if __name__ == "__main__":
         build_demo()
     if "Hillstrom email test (real)" not in existing:
         build_hillstrom()
+    reg = Registry()
+    for s in list_shops():
+        model, card = reg.load(s["ref"])
+        customers = pd.read_csv(reg.root / s["ref"] / "sample_customers.csv")
+        save_latest(plan(model, card, customers, budget=500), s["id"], ROOT / "models" / "plans", "sample list")
+        print("planned", s["id"])
     path = ROOT / "web" / "public" / "sample_campaign.csv"
     sample_campaign().to_csv(path, index=False)
     print("wrote", path.relative_to(ROOT))

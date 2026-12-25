@@ -132,9 +132,19 @@ def train_shop(df: pd.DataFrame, mapping: dict, settings: dict, name: str, *,
     reg = Registry(registry)
     shop_id = unique_id(reg.root, slug(name))
     ref = reg.register(f"shop_{shop_id}", model, card)
+    write_sample_list(reg.root / ref, df, mapping, seed, drop=list((offer_columns or {}).values()))
     add_to_index(reg.root, {"id": shop_id, "name": name, "ref": ref, "simulated": simulated,
                             "trust": trust["level"], "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
     return {"status": "trained", "id": shop_id, "ref": ref, "checks": checks, "trust": trust, "metrics": metrics}
+
+
+def write_sample_list(folder: Path, df: pd.DataFrame, mapping: dict, seed: int = 0, n: int = 2000,
+                      drop: list | None = None) -> None:
+    """Save up to 2,000 customers' details (no coupon, purchase or offer columns) next to
+    the model, so 'Plan a campaign' can be tried without uploading a list."""
+    drop = {mapping["treatment"], mapping["outcome"], "true_uplift", *(drop or [])}
+    cols = [c for c in df.columns if c not in drop]
+    df.sample(min(n, len(df)), random_state=seed)[cols].to_csv(Path(folder) / "sample_customers.csv", index=False)
 
 
 def _jsonable(obj):

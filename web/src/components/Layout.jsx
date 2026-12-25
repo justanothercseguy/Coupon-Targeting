@@ -1,13 +1,12 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { setSelectedShop, useCurrentShop } from '../lib/shops.js'
-import { BarChart3, Gamepad2, Store, LayoutDashboard, PlayCircle, Ticket, UserPlus, Users } from 'lucide-react'
+import { BarChart3, BookOpen, ClipboardList, LayoutDashboard, Store, Ticket, UserCheck } from 'lucide-react'
 
-// Side menu: the dashboard and the live form first (what a marketing team would use),
-// then the pages that explain and prove the method.
+// Side menu: what a shop uses (dashboard, plan, one-customer check, shops), then a short explainer.
 const GROUPS = [
-  [null, [['/', 'Dashboard', LayoutDashboard], ['/new-customer', 'Score a customer', UserPlus], ['/shops', 'Shops', Store],
-          ['/score', 'Score test customers', Users]]],
-  ['Explain', [['/replay', 'Campaign replay', PlayCircle], ['/beat-the-model', 'Beat the model', Gamepad2]]],
+  [null, [['/', 'Dashboard', LayoutDashboard], ['/plan', 'Plan a campaign', ClipboardList],
+          ['/new-customer', 'Check one customer', UserCheck], ['/shops', 'Shops', Store]]],
+  ['Learn', [['/how-it-works', 'How it works', BookOpen]]],
 ]
 
 function Item({ to, label, Icon }) {
@@ -55,8 +54,7 @@ export default function Layout() {
         </nav>
         <div className="hidden px-6 pb-6 text-[11px] leading-relaxed text-muted/70 md:block">
           <BarChart3 size={14} className="mb-1" aria-hidden="true" />
-          Offline evaluation on randomized-trial data (Criteo, Hillstrom) and synthetic data.
-          Money figures are simulated. Not a claim of real business impact.
+          Money figures are estimates from each shop's model and settings. The demo store is simulated.
         </div>
         </div>
       </aside>

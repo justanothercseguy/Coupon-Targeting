@@ -11,6 +11,10 @@
     POST /shops/{id}/score      one customer for that shop -> decision, money, reasons
     POST /shops/inspect         a past-campaign CSV -> its columns + suggested roles
     POST /shops                 CSV + settings -> checks, then trains that shop's model
+    POST /shops/{id}/plan       the shop's current customer list (CSV) + budget -> who to
+                                send a discount to, who to skip and why, cost and profit
+    GET  /shops/{id}/plan       the shop's latest plan (summary + top customers)
+    GET  /shops/{id}/sample-list   example customer list to try planning with
 
 The production model is loaded ONCE at startup (lifespan), not per request: loading
 takes far longer than scoring. Set UPLIFT_REGISTRY to point at another registry folder.
@@ -25,9 +29,11 @@ from typing import Literal
 
 import io
 import json
+from pathlib import Path
 
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -36,6 +42,7 @@ from uplift.pipeline.registry import DEFAULT_DIR, Registry
 from uplift.readable import hillstrom_features
 from uplift.serving import score_frame
 from uplift.shops.decide import decide
+from uplift.shops.plan import plan, save_latest
 from uplift.shops.spec import suggest_roles
 from uplift.shops.train import list_shops, train_shop
 
@@ -233,3 +240,48 @@ async def shop_create(file: UploadFile = File(...), config: str = Form(...)):
     # Training takes seconds: run it off the event loop so other requests keep working.
     return await run_in_threadpool(train_shop, df, mapping, cfg.get("settings") or {}, name,
                                    registry=STATE["registry"].root)
+
+
+def _plans_dir() -> Path:
+    return Path(os.environ.get("UPLIFT_PLANS", Path(DEFAULT_DIR).parent / "plans"))
+
+
+@app.post("/shops/{shop_id}/plan")
+async def shop_plan(shop_id: str, file: UploadFile = File(...), config: str = Form("{}")):
+    """config (JSON): {"budget": number of discounts (default: no limit),
+    "offer": {"discount", "margin", "order_value", "contact_cost"} to override the shop's settings,
+    "campaign": {detail: value} for campaign-level details such as timing}"""
+    model, card = _shop(shop_id)
+    df = await _read_csv(file)
+    try:
+        cfg = json.loads(config)
+        budget = None if cfg.get("budget") in (None, "") else int(cfg["budget"])
+        allowed = {"order_value", "margin", "discount", "contact_cost"}
+        offer = {k: float(v) for k, v in (cfg.get("offer") or {}).items() if k in allowed and v not in (None, "")}
+        campaign = dict(cfg.get("campaign") or {})
+    except (ValueError, TypeError, AttributeError) as e:
+        raise HTTPException(400, f"bad config: {e}")
+    if not set(df.columns) & {f["name"] for f in card["spec"]}:
+        raise HTTPException(400, "none of this file's columns match the details this shop's model uses: "
+                                 + ", ".join(f["name"] for f in card["spec"]))
+    result = await run_in_threadpool(plan, model, card, df, budget, offer, campaign)
+    save_latest(result, shop_id, _plans_dir(), file.filename)
+    return result
+
+
+@app.get("/shops/{shop_id}/plan")
+def shop_latest_plan(shop_id: str):
+    _shop(shop_id)
+    path = _plans_dir() / f"{shop_id}.json"
+    if not path.exists():
+        raise HTTPException(404, "no plan yet for this shop")
+    return json.loads(path.read_text())
+
+
+@app.get("/shops/{shop_id}/sample-list")
+def shop_sample_list(shop_id: str):
+    _, card = _shop(shop_id)
+    path = STATE["registry"].root / card["ref"] / "sample_customers.csv"
+    if not path.exists():
+        raise HTTPException(404, "this shop has no sample list")
+    return FileResponse(path, media_type="text/csv", filename=f"{shop_id}_customers.csv")

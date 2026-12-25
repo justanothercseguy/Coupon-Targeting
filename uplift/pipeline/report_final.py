@@ -92,7 +92,7 @@ measured for groups, using randomized experiments.
 | Dataset | Rows | Treated | Outcome | Used for |
 |---|---|---|---|---|
 | Criteo Uplift v2.1 | {visit['n_total']:,} | {visit['treated_share']:.0%} | visit ({visit['outcome_rate']:.2%}), conversion ({conv['outcome_rate']:.2%}) | main results, production model |
-| Hillstrom (MineThatData) | {hill['n_total']:,} | {hill['treated_share']:.0%} | visit ({hill['outcome_rate']:.2%}) | readable features, "Beat the model" |
+| Hillstrom (MineThatData) | {hill['n_total']:,} | {hill['treated_share']:.0%} | visit ({hill['outcome_rate']:.2%}) | readable features; built-in shop on the site |
 | Synthetic | {syn['n_total']:,} | {syn['treated_share']:.0%} | purchase, true effect known | checking the estimators (PEHE) |
 
 Criteo is analysed by intent to treat (the `treatment` column, not `exposure`), because

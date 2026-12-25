@@ -113,10 +113,11 @@ def client(tmp_path_factory, campaign):
     train_shop(campaign, MAPPING, {}, "Corner shop", registry=reg_dir)
     import os
     os.environ["UPLIFT_REGISTRY"] = str(reg_dir)
+    os.environ["UPLIFT_PLANS"] = str(reg_dir / "plans")
     from api.main import app
     with TestClient(app) as c:
         yield c
-    del os.environ["UPLIFT_REGISTRY"]
+    del os.environ["UPLIFT_REGISTRY"], os.environ["UPLIFT_PLANS"]
 
 
 def test_api_shops(client, campaign):
@@ -139,3 +140,33 @@ def test_api_upload(client, campaign):
     bad = {**cfg, "mapping": {**MAPPING, "features": ["Bought"]}}
     r = client.post("/shops", files={"file": ("c.csv", io.BytesIO(csv), "text/csv")}, data={"config": json.dumps(bad)})
     assert r.status_code == 400
+
+
+def test_plan_sends_only_when_it_pays(campaign, tmp_path):
+    from uplift.shops.plan import plan
+    out = train_shop(campaign, MAPPING, {"order_value": 40, "margin": 0.5, "discount": 0.1}, "Planner", registry=tmp_path)
+    model, card = Registry(tmp_path).load(out["ref"])
+    customers = campaign.drop(columns=["Coupon sent", "Bought"]).head(1000)
+    r = plan(model, card, customers, budget=100)
+    assert r["plan"]["customers"] <= 100 and r["n"] == 1000 and not r["missing_columns"]
+    sent = [row for row in r["rows"] if row["decision"] == "Send discount"]
+    assert all(row["expected_gain"] > 0 for row in sent)
+    assert r["rows"][0]["customer"].startswith("C")           # the ID column is kept
+    assert r["plan"]["expected_profit"] >= r["most_likely_buyers"]["expected_profit"]
+    # A list missing a detail still plans, and says so.
+    r2 = plan(model, card, customers.drop(columns=["Abandoned cart"]), budget=100)
+    assert r2["missing_columns"] == ["Abandoned cart"]
+    # A huge discount: nobody is worth it.
+    r3 = plan(model, card, customers, offer={"discount": 0.9})
+    assert r3["plan"]["customers"] == 0
+
+
+def test_api_plan(client, campaign):
+    csv = campaign.drop(columns=["Coupon sent", "Bought"]).head(500).to_csv(index=False).encode()
+    r = client.post("/shops/corner_shop/plan", files={"file": ("list.csv", io.BytesIO(csv), "text/csv")},
+                    data={"config": json.dumps({"budget": 50})})
+    assert r.status_code == 200 and len(r.json()["rows"]) == 500
+    assert client.get("/shops/corner_shop/plan").json()["n"] == 500
+    assert client.get("/shops/corner_shop/sample-list").status_code == 200
+    bad = io.BytesIO(b"x,y\n1,2\n")
+    assert client.post("/shops/corner_shop/plan", files={"file": ("b.csv", bad, "text/csv")}).status_code == 400

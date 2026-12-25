@@ -182,7 +182,7 @@ export default function Shops() {
   const { shops, error, reload } = useShops()
   const { shop } = useCurrentShop()
   const navigate = useNavigate()
-  const use = (id) => { setSelectedShop(id); navigate('/new-customer') }
+  const use = (id) => { setSelectedShop(id); navigate('/') }
   return (
     <div className="space-y-6">
       <div>

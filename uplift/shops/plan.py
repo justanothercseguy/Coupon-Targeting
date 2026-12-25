@@ -1,0 +1,146 @@
+"""Plan a discount campaign for a shop's current customer list.
+
+Input: the shop's customers today (same detail columns as its past campaign; extra
+columns are ignored, missing ones are treated as unknown) and a budget.
+Output, per customer: send or skip, their likely type, the expected gain of sending,
+and the main reason. Plus totals for the plan and two comparisons a shop owner cares
+about: sending to everyone, and the usual approach of sending to the customers most
+likely to buy.
+
+How customers are chosen:
+    expected gain = extra purchases x order value x margin
+                    - discount paid on every coupon sale - contact cost   (see decide.py)
+    sort by expected gain, send to the best ones while the gain is positive,
+    up to the budget (a number of discounts).
+All money figures are estimates from the model and the shop's settings.
+"""
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from .decide import segment
+from .spec import FeatureSpec, slug
+
+TYPE_LABEL = {"persuadable": "Worth a discount", "sure_thing": "Would buy anyway",
+              "lost_cause": "Unlikely either way", "sleeping_dog": "Better left alone"}
+MAX_ROWS = 200_000
+REASON_ROWS = 20_000   # main reason is computed for at most this many customers (it costs a prediction per detail)
+
+
+def _main_reasons(model, spec: FeatureSpec, frame: pd.DataFrame, tau: np.ndarray) -> list[str]:
+    """For each customer, the detail whose 'typical value' swap moves their uplift most."""
+    n, fields = len(frame), spec.fields
+    batches = [frame.assign(**{f.name: f.typical}) for f in fields]
+    swapped = np.column_stack([model.predict_uplift(spec.encode(b)) for b in batches])  # n x fields
+    effect = tau[:, None] - swapped
+    given = np.column_stack([frame[f.name].notna().to_numpy() if f.name in frame else np.zeros(n, bool) for f in fields])
+    effect = np.where(given, effect, 0.0)
+    best = np.abs(effect).argmax(axis=1)
+    out = []
+    for i, j in enumerate(best):
+        e = effect[i, j]
+        if abs(e) < 0.002:
+            out.append("Close to the typical customer")
+            continue
+        f = fields[j]
+        out.append(f"{f.label}: {frame.iloc[i][f.name]} ({'+' if e > 0 else '−'}{abs(e) * 100:.1f} pts)")
+    return out
+
+
+def plan(model, card: dict, customers: pd.DataFrame, budget: int | None = None, offer: dict | None = None,
+         campaign: dict | None = None) -> dict:
+    """`campaign`: values for campaign-level details (e.g. season) that apply to everyone."""
+    spec = FeatureSpec.from_json(card["spec"])
+    settings = {**card["settings"], **{k: v for k, v in (offer or {}).items() if v is not None}}
+    customers = customers.head(MAX_ROWS).reset_index(drop=True)
+    names = [f.name for f in spec.fields]
+    offer_cols = set(card.get("offer_columns", {}).values())
+    campaign = {k: v for k, v in (campaign or {}).items() if k in names and v not in (None, "")}
+    missing = [c for c in names if c not in customers and c not in offer_cols and c not in campaign]
+    frame = customers.reindex(columns=names)
+    for col, value in campaign.items():                       # same for every customer
+        frame[col] = value
+
+    # Offer details that are model inputs: use the list's values if given, else the settings.
+    discount = pd.Series(settings["discount"], index=frame.index, dtype=float)
+    margin = pd.Series(settings["margin"], index=frame.index, dtype=float)
+    for key, col in card.get("offer_columns", {}).items():
+        given = pd.to_numeric(frame[col], errors="coerce")
+        if offer and offer.get(key) is not None:            # the plan's offer overrides the list
+            given = pd.Series(np.nan, index=frame.index)
+        frame[col] = given.fillna(settings[key] * 100)
+        (discount if key == "discount" else margin)[:] = frame[col].to_numpy() / 100
+
+    X = spec.encode(frame)
+    tau = model.predict_uplift(X)
+    p0 = model.predict_outcomes(X)[0]
+    p1 = np.clip(p0 + tau, 0, 1)
+    ov_col = card.get("order_value_column")
+    order_value = pd.to_numeric(frame[ov_col], errors="coerce").fillna(settings["order_value"]).to_numpy() \
+        if ov_col else np.full(len(frame), settings["order_value"])
+    extra = tau * order_value * margin.to_numpy()
+    cost = p1 * order_value * discount.to_numpy()
+    gain = extra - cost - settings["contact_cost"]
+
+    n = len(frame)
+    budget = n if budget is None else max(0, min(int(budget), n))
+    order = np.argsort(-gain)
+    chosen = order[:budget]
+    chosen = chosen[gain[chosen] > 0]
+    send = np.zeros(n, bool)
+    send[chosen] = True
+
+    rules = card["decision_rules"]
+    types = np.array([segment(t, p, rules) for t, p in zip(tau, p0)])
+
+    # Comparisons for the same number of discounts.
+    k = int(send.sum())
+    likely = np.argsort(-p0)[:k]
+
+    def totals(mask_or_idx):
+        idx = np.flatnonzero(mask_or_idx) if np.asarray(mask_or_idx).dtype == bool else np.asarray(mask_or_idx)
+        return {"customers": int(len(idx)), "extra_purchases": float(tau[idx].sum()),
+                "discount_cost": float(cost[idx].sum()), "extra_profit": float(extra[idx].sum()),
+                "contact_cost": float(settings["contact_cost"] * len(idx)), "expected_profit": float(gain[idx].sum()),
+                "would_buy_anyway": int((types[idx] == "sure_thing").sum())}
+
+    curve_k = np.unique(np.linspace(0, n, min(n, 60) + 1).astype(int))
+    cum = np.concatenate([[0.0], np.cumsum(gain[order])])
+
+    reasons = [""] * n
+    if n:
+        top = order[:REASON_ROWS]
+        for i, r in zip(top, _main_reasons(model, spec, frame.iloc[top].reset_index(drop=True), tau[top])):
+            reasons[i] = r
+
+    id_col = next((c for c in customers.columns if "id" in slug(c).split("_") or slug(c) in {"id", "email", "customer"}), None)
+    rows = pd.DataFrame({
+        "customer": customers[id_col].astype(str) if id_col else (customers.index + 1).astype(str),
+        "decision": np.where(send, "Send discount", "Skip"), "type": [TYPE_LABEL[t] for t in types],
+        "chance_without": p0.round(4), "chance_with": p1.round(4), "uplift": tau.round(4),
+        "expected_gain": gain.round(2), "main_reason": reasons})
+    rows = rows.iloc[order].reset_index(drop=True)
+
+    return {
+        "shop": card["shop"]["name"], "simulated": card.get("simulated", False), "trust": card["trust"]["level"],
+        "settings": settings, "budget": budget, "n": n, "missing_columns": missing,
+        "unused_columns": [c for c in customers.columns if c not in names and c != id_col],
+        "types": {TYPE_LABEL[t]: int((types == t).sum()) for t in TYPE_LABEL},
+        "plan": totals(send), "send_everyone": totals(np.arange(n)), "most_likely_buyers": totals(likely),
+        "curve": {"sent": curve_k.tolist(), "profit": cum[curve_k].round(2).tolist()},
+        "rows": rows.to_dict("records"),
+    }
+
+
+def save_latest(result: dict, shop_id: str, plans_dir: Path, filename: str = "") -> None:
+    """Keep a summary of a shop's latest plan (totals + top 10 customers) for its dashboard."""
+    plans_dir = Path(plans_dir)
+    plans_dir.mkdir(parents=True, exist_ok=True)
+    summary = {k: v for k, v in result.items() if k != "rows"}
+    summary.update(top=result["rows"][:10], created_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), file=filename)
+    (plans_dir / f"{shop_id}.json").write_text(json.dumps(summary, indent=1))

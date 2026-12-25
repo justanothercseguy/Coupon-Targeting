@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ChevronDown, ChevronUp, Mail, Pencil, Store } from 'lucide-react'
 import { API } from '../lib/api.js'
 import { TRUST, useCurrentShop } from '../lib/shops.js'
-import { SegmentTag } from './Dashboard.jsx'
+import { TypeTag } from '../components/types.jsx'
 
 // Score one customer for the selected shop. The form is built from the shop's own
 // details (its "spec"), so it works for the built-in shops and for any shop added on
@@ -118,9 +118,9 @@ export default function NewCustomer() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-semibold">Score a customer</h1>
-          <p className="mt-1 max-w-3xl text-muted">Should this customer get a coupon? The model estimates how much the coupon
-            changes their chance of buying, then checks whether that is worth the discount.</p>
+          <h1 className="text-3xl font-semibold">Check one customer</h1>
+          <p className="mt-1 max-w-3xl text-muted">Is this customer worth a discount? The model estimates how much a discount
+            changes their chance of buying, then checks whether that pays for the discount.</p>
         </div>
         <Link to="/shops" className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm hover:border-accent">
           <Store size={16} aria-hidden="true" />{card.shop.name}
@@ -217,24 +217,24 @@ function Result({ res, card }) {
   return (
     <div className="space-y-4">
       <div className={`rounded-xl p-4 ${res.send_coupon ? 'bg-accent text-accent-ink' : 'bg-panel2'}`}>
-        <div className="text-2xl font-semibold">{res.send_coupon ? 'Send the coupon' : "Don't send"}</div>
+        <div className="text-2xl font-semibold">{res.send_coupon ? 'Send a discount' : "Don't send"}</div>
         <div className={`mt-1 text-sm ${res.send_coupon ? '' : 'text-muted'}`}>
-          Expected gain per coupon sent: {money(m.expected_gain)} <span className="opacity-70">(estimate)</span></div>
+          Expected gain if you send it: {money(m.expected_gain)} <span className="opacity-70">(estimate)</span></div>
       </div>
       <div className="grid grid-cols-3 gap-2 text-center">
-        {[['Without coupon', `${(res.p_without_coupon * 100).toFixed(1)}%`], ['With coupon', `${(res.p_with_coupon * 100).toFixed(1)}%`],
+        {[['Chance to buy', `${(res.p_without_coupon * 100).toFixed(1)}%`], ['With discount', `${(res.p_with_coupon * 100).toFixed(1)}%`],
           ['Uplift', `${res.uplift >= 0 ? '+' : ''}${(res.uplift * 100).toFixed(1)} pts`]].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-panel2/60 p-3"><div className="text-xs text-muted">{k}</div>
             <div className="text-lg font-semibold tabular-nums">{v}</div></div>))}
       </div>
       <div className="flex items-center justify-between text-sm">
-        <span>Type: <SegmentTag segment={res.segment} /></span>
+        <TypeTag type={res.segment} />
         <span className="text-xs text-muted">based on {res.details_given} of {res.details_total} details</span>
       </div>
 
       {res.drivers.length > 0 && (
         <div>
-          <h3 className="mb-1.5 text-sm font-medium">What moved the uplift</h3>
+          <h3 className="mb-1.5 text-sm font-medium">Why</h3>
           <ul className="space-y-1 text-sm">
             {res.drivers.map((d) => (
               <li key={d.field} className="flex justify-between gap-2">
@@ -246,10 +246,10 @@ function Result({ res, card }) {
         </div>)}
 
       <div className="rounded-lg bg-panel2/60 p-3 text-xs">
-        <div className="mb-1 font-medium">The money (per coupon sent, estimate)</div>
+        <div className="mb-1 font-medium">The money if you send it (estimate)</div>
         <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums text-muted">
           <span>Extra purchases × margin</span><span className="text-right text-ink">+{money(m.extra_profit)}</span>
-          <span>Discount paid on coupon sales</span><span className="text-right text-ink">−{money(m.coupon_cost)}</span>
+          <span>Discount paid if they buy</span><span className="text-right text-ink">−{money(m.coupon_cost)}</span>
           <span>Cost of contacting</span><span className="text-right text-ink">−{money(m.contact_cost)}</span>
         </div>
         <div className="mt-1 text-muted/80">Order value {money(res.order_value)}. {card.simulated ? 'Simulated shop: illustrative only.' : 'From the shop settings.'}</div>
@@ -263,7 +263,7 @@ function Result({ res, card }) {
 function ApiDown({ error }) {
   return (
     <div className="space-y-2 rounded-2xl border border-line bg-panel p-5 text-sm">
-      <h1 className="text-xl font-semibold">Score a customer</h1>
+      <h1 className="text-xl font-semibold">Check one customer</h1>
       <p>The live model isn't reachable ({error.message}).</p>
       <p className="text-muted">Start the API in the project folder: <code className="text-ink">python -m uvicorn api.main:app --port 8000</code></p>
     </div>)

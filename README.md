@@ -1,8 +1,12 @@
 # Coupon targeting with causal ML (uplift modelling)
 
-![Dashboard: last scoring run, simulated profit curve, customer types](docs/media/dashboard.png)
+**Who it's for:** an online shop with a customer list and a limited discount budget. Upload the list,
+and it tells you who is worth a discount, who would buy anyway, who to leave alone, and what the
+campaign should cost and earn.
 
-[2-minute tour of the site (MP4)](docs/media/demo.mp4) · [Evidence document (HTML)](docs/evidence.html) ·
+![Dashboard for a shop: latest plan, profit as more discounts are sent, customer types](docs/media/dashboard.png)
+
+[Tour of the site (MP4, under 2 minutes)](docs/media/demo.mp4) · [Evidence document (HTML)](docs/evidence.html) ·
 [Technical report](docs/REPORT.md) · [Methods explained](docs/METHODS.md) · [Deploying to AWS](docs/DEPLOY.md)
 
 Most coupon campaigns target the people most likely to buy. Many of them would have
@@ -69,34 +73,34 @@ Returns predicted uplift, P(visit) with and without the coupon, an estimated seg
 
 ## Website (M6)
 
-A dark React site in `web/` (Vite, Tailwind, Recharts) for *using* the model:
+A dark React site in `web/` (Vite, Tailwind, Recharts) for a shop deciding who gets a discount:
 
-- **Dashboard** (home): the last batch scoring run on 14M Criteo users, a simulated profit curve,
-  customer types, and the scored test customers.
-- **Score a customer**: should this customer get a coupon? A short form (4 essentials), their
-  activity filled in from their record and shown as a one-line summary (editable), the offer
-  (discount, margin, timing), and optional extra details. Every detail is optional: blank means
-  unknown. The answer shows the decision, the expected gain per coupon, and what moved the uplift.
-- **Shops**: a coupon works differently in every business, so each shop has its own model. Add a
-  shop with a few settings and a CSV of a past campaign; the data is checked first (see below).
-  A switcher in the side menu picks whose model and settings are used.
-- **Campaign replay** and **Beat the model** explain the idea; **Score test customers** calls the
-  Criteo model through the API.
+- **Dashboard**: the selected shop at a glance: its latest plan (who gets a discount, extra orders,
+  discount cost, expected profit, compared with sending to the most likely buyers or to everyone),
+  its customer types, and how far to trust its model.
+- **Plan a campaign** (the main flow): upload today's customer list, set a budget and the offer, and
+  get back who to send a discount to, who to skip and why, with a CSV to download. Missing columns
+  count as unknown and are flagged.
+- **Check one customer**: a short form for a quick check (4 essentials, activity filled in from the
+  customer's record, the offer); shows the decision, the expected gain and the reasons.
+- **Shops**: each shop has its own model. Add one with a few settings and a CSV of a past campaign;
+  the data is checked first (see below). A switcher in the side menu picks the shop.
+- **How it works**: the four kinds of customer, the three steps, and when a discount pays.
 
-The evidence (Qini curves, intervals, paired tests, deciles, library cross-checks, shop models,
-how it's built, and the report) is a separate document in the project, [docs/evidence.html](docs/evidence.html),
-not part of the site. Every number on the site and in that document comes from JSON or model
-cards written by scripts; nothing is typed by hand.
+The evidence (Qini curves, intervals, paired tests, deciles, library cross-checks on Criteo and
+Hillstrom, shop models, how it's built, and the report) is a separate document in the project,
+[docs/evidence.html](docs/evidence.html), not part of the site. Every number comes from scripts;
+nothing is typed by hand.
 
-![Score a customer](docs/media/score-customer.png)
+![Plan a campaign: who gets a discount, compared with the usual ways](docs/media/plan.png)
 
 ```bash
-python -m uplift.pipeline.export_web        # writes web/public/data/*.json
-python -m uplift.shops.build_demo           # built-in shops + web/public/sample_campaign.csv
+python -m uplift.pipeline.export_web        # writes web/public/data/*.json (used by the evidence document)
+python -m uplift.shops.build_demo           # built-in shops, sample lists, first plans, example upload file
 python -m uplift.pipeline.export_evidence   # writes docs/evidence.html
-uvicorn api.main:app --port 8000            # the API (scoring and shops)
+uvicorn api.main:app --port 8000            # the API (shops, plans, scoring)
 cd web && npm install && npm run dev        # http://localhost:5173
-npm test                                    # campaign and game logic tests
+npm test                                    # website helper tests
 ```
 
 ### Shops: one model per business
@@ -111,7 +115,10 @@ npm test                                    # campaign and game logic tests
    it needs. Smaller problems (slight imbalance) are shown as warnings.
 3. **Training** (`train.py`): 70/30 split, our X-learner on LightGBM, Qini and uplift@k with 95%
    bootstrap intervals on the held-out part. "Reliable" only if the Qini interval is above 0.
-4. **Decision** (`decide.py`): send only if the expected gain is positive
+4. **Plan** (`plan.py`): for a whole customer list, rank by expected gain and send to the best
+   customers while it pays, up to the budget; totals and comparisons with "most likely buyers" and
+   "everyone"; the main reason per customer.
+5. **One customer** (`decide.py`): send only if the expected gain is positive
    (extra purchases × margin − discount paid on every coupon sale − contact cost) and the customer is
    within the budget; plus the details that moved the prediction and plain notes on edge cases
    (little known about the customer, discount bigger than the margin).

@@ -1,5 +1,5 @@
 // Records the README media from the running site:
-//   docs/media/dashboard.png, docs/media/score-customer.png, docs/media/shops.png  (screenshots)
+//   docs/media/{dashboard,plan,check-customer,shops}.png  (screenshots)
 //   docs/media/demo.mp4                                    (~2-minute tour)
 // Needs: the site (npx vite) and the API (uvicorn api.main:app --port 8000) running,
 // a Chrome or Edge browser, ffmpeg, and puppeteer-core:
@@ -58,8 +58,13 @@ const scroll = async (dy, ms = 1500) => {
 // Screenshots first (no cursor in view).
 await p.goto(`${SITE}/#/`, { waitUntil: 'networkidle0' }); await sleep(1500)
 await p.screenshot({ path: join(OUT, 'dashboard.png') })
+await p.goto(`${SITE}/#/plan`, { waitUntil: 'networkidle0' }); await sleep(1000)
+await clickText('Use a sample list'); await sleep(800)
+await p.type('input[placeholder="no limit"]', '300')
+await clickText('Make the plan'); await sleep(5000)
+await p.screenshot({ path: join(OUT, 'plan.png'), fullPage: true })
 await p.goto(`${SITE}/#/new-customer`, { waitUntil: 'networkidle0' }); await sleep(1500)
-await p.screenshot({ path: join(OUT, 'score-customer.png') })
+await p.screenshot({ path: join(OUT, 'check-customer.png') })
 await p.goto(`${SITE}/#/shops`, { waitUntil: 'networkidle0' }); await sleep(1000)
 await p.screenshot({ path: join(OUT, 'shops.png') })
 
@@ -67,20 +72,26 @@ await p.screenshot({ path: join(OUT, 'shops.png') })
 await p.goto(`${SITE}/#/`, { waitUntil: 'networkidle0' }); await sleep(1000)
 const rec = await p.screencast({ path: webm, ffmpegPath: ffmpeg })
 await sleep(3000)
-await moveTo(700, 330); await sleep(2000)
-await scroll(520, 2000); await sleep(4000)
-await scroll(560, 2000); await sleep(3500)
-await scroll(600, 2000); await sleep(3000)
-await scroll(-2000, 1000)
-// Score a customer: profiles, then change details and the offer, and watch the decision.
-await clickText('Score a customer', 'a'); await sleep(3000)
+await moveTo(700, 300); await sleep(1500)
+await scroll(450, 2000); await sleep(3000)
+await scroll(550, 2000); await sleep(3000)
+await scroll(-1000, 800)
+// Plan a campaign with a sample customer list
+await clickText('Plan a campaign', 'a'); await sleep(2500)
+await clickText('Use a sample list'); await sleep(1500)
+const budget = await p.$('input[placeholder="no limit"]')
+{ const bb = await budget.boundingBox(); await moveTo(bb.x + 40, bb.y + bb.height / 2) }
+await budget.click(); await p.keyboard.type('300', { delay: 120 }); await sleep(800)
+await clickText('Make the plan'); await sleep(5000)
+await scroll(500, 2000); await sleep(3500)
+await scroll(450, 1500); await sleep(3000)
+await clickText('Skip (1,700)'); await sleep(2500)
+await scroll(-1000, 900)
+// Check one customer
+await clickText('Check one customer', 'a'); await sleep(3000)
 await clickText('Loyal full-price buyer'); await sleep(3000)
 await clickText('Unhappy returner'); await sleep(3000)
-await clickText('Brand-new visitor'); await sleep(3000)
-await clickText('Cart abandoner'); await sleep(2500)
-await clickText('Edit'); await sleep(2000)
-await clickText('festival'); await sleep(2500)
-await clickText('Done'); await sleep(800)
+await clickText('Cart abandoner'); await sleep(3000)
 // Shops: add a shop from the example file
 await clickText('Shops', 'a'); await sleep(2500)
 await clickText('Use the example file'); await sleep(2500)
@@ -88,18 +99,9 @@ await scroll(500, 1500); await sleep(1500)
 await clickText('Check data and train'); await sleep(9000)
 await scroll(400, 1200); await sleep(3000)
 await scroll(-1200, 800)
-// Campaign replay
-await clickText('Campaign replay', 'a'); await sleep(2500)
-await clickText('Run campaign'); await sleep(5000)
-await scroll(450, 2000); await sleep(4000)
-await scroll(-450, 800)
-// Beat the model
-await clickText('Beat the model', 'a'); await sleep(2500)
-await clickText('Web'); await sleep(2000)
-await clickText('Urban'); await sleep(2500)
-// Score a held-out test customer through the API
-await clickText('Score test customers', 'a'); await sleep(2000)
-await clickText('Score'); await sleep(3500)
+// How it works
+await clickText('How it works', 'a'); await sleep(3000)
+await scroll(600, 2500); await sleep(3000)
 await rec.stop()
 await b.close()
 

@@ -16,7 +16,7 @@ measured for groups, using randomized experiments.
 | Dataset | Rows | Treated | Outcome | Used for |
 |---|---|---|---|---|
 | Criteo Uplift v2.1 | 13,979,592 | 85% | visit (4.70%), conversion (0.29%) | main results, production model |
-| Hillstrom (MineThatData) | 42,693 | 50% | visit (12.88%) | readable features, "Beat the model" |
+| Hillstrom (MineThatData) | 42,693 | 50% | visit (12.88%) | readable features; built-in shop on the site |
 | Synthetic | 200,000 | 85% | purchase, true effect known | checking the estimators (PEHE) |
 
 Criteo is analysed by intent to treat (the `treatment` column, not `exposure`), because
