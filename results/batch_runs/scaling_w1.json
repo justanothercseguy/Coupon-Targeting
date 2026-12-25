@@ -1,0 +1,13 @@
+{
+  "run_id": "scaling_w1",
+  "model": "x_learner_criteo_visit/v1",
+  "rows": 2000000,
+  "rows_scored_this_run": 2000000,
+  "chunks": 8,
+  "chunk_rows": 250000,
+  "workers": 1,
+  "wall_seconds": 92.3,
+  "rows_per_second": 21657,
+  "cpu_count": 4,
+  "holdout_share": 0.05
+}

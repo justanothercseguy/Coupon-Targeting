@@ -1,0 +1,65 @@
+{
+  "config": {
+    "name": "x_learner_criteo_visit",
+    "model": "x_learner",
+    "dataset": "criteo",
+    "data": {
+      "target": "visit",
+      "full": true
+    },
+    "seed": 0,
+    "test_size": 0.3,
+    "params": {
+      "learning_rate": 0.05,
+      "num_leaves": 7,
+      "min_child_samples": 10000,
+      "n_estimators": 500
+    },
+    "target_share": 0.085,
+    "sure_thing_share": 0.2,
+    "registry": "models/registry",
+    "promote": true
+  },
+  "features": [
+    "f0",
+    "f1",
+    "f2",
+    "f3",
+    "f4",
+    "f5",
+    "f6",
+    "f7",
+    "f8",
+    "f9",
+    "f10",
+    "f11"
+  ],
+  "fit_seconds": 216.4,
+  "data": {
+    "name": "criteo-visit",
+    "n_fit": 8807142,
+    "n_calibration": 978572,
+    "n_test": 4193878,
+    "treated_share": 0.8500001287591226
+  },
+  "metrics": {
+    "qini": 0.08895575711749902,
+    "uplift_at_10": 0.06111446872151616,
+    "uplift_at_20": 0.03987524609251561,
+    "uplift_at_30": 0.029619601947491705,
+    "headline": "qini=0.0890, uplift@10=6.11 pts"
+  },
+  "decision_rules": {
+    "target_share": 0.085,
+    "target_threshold": 0.022876635803111767,
+    "sure_thing_share": 0.2,
+    "sure_thing_cutoff": 0.02378536153590647,
+    "calibration_rows": 978572
+  },
+  "note": "Offline evaluation on a randomized-trial dataset (Criteo). Not a business result.",
+  "name": "x_learner_criteo_visit",
+  "version": 1,
+  "ref": "x_learner_criteo_visit/v1",
+  "created_at": "2026-12-24T08:26:03Z",
+  "git_commit": "2261a38"
+}

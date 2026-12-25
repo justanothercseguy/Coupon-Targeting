@@ -1,0 +1,17 @@
+/data/
+__pycache__/
+*.pyc
+.pytest_cache/
+results/*.joblib
+.venv/
+results/*/scores_seed*.npz
+models/registry/*/v*/model.joblib
+results/batch_scores/
+/results/ci_smoke/
+web/node_modules/
+web/dist/
+backup-*/
+apply_update.py
+*.zip
+.env
+.env.*

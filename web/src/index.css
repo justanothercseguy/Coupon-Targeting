@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+/* Dark theme everywhere. UI chrome uses the named colours below (bg-panel,
+   text-muted, bg-accent, ...); charts use the --series-* steps, which are the
+   reference palette's dark-surface steps, validated against the panel colour
+   (scripts: dataviz validate_palette.js, all checks pass). Text never uses series colours. */
+@theme {
+  --color-page: #0d0c09;      /* page background */
+  --color-side: #090806;      /* side menu */
+  --color-panel: #17150f;     /* cards and chart surface */
+  --color-panel2: #211e16;    /* inputs, hover, nested cards */
+  --color-line: #2f2b22;      /* hairline borders */
+  --color-ink: #f2efe8;       /* primary text */
+  --color-muted: #a39d90;     /* secondary text */
+  --color-accent: #f5b800;    /* yellow: active menu item, primary buttons */
+  --color-accent-ink: #120f05;/* text on yellow */
+  --color-accent-soft: #3a2f0b;/* yellow tint for selected rows, tags, notes */
+}
+
+:root {
+  color-scheme: dark;
+  --surface: #17150f;
+  --text-primary: #f2efe8;
+  --text-secondary: #a39d90;
+  --grid: #2f2b22;
+  --series-uplift: #338ced;      /* slot 1 blue: X-learner / uplift targeting */
+  --series-response: #e76624;    /* slot 2 orange: buy-likelihood */
+  --series-s: #00a888;           /* slot 3 aqua: S-learner */
+  --series-t: #d28e05;           /* slot 4 yellow: T-learner */
+  --series-ct: #e24d8b;          /* slot 5 magenta: class transformation */
+  --series-random: #8a857a;      /* neutral: random */
+  --good: #0aac23;               /* persuadable: bought because of coupon */
+  --critical: #dc3c3d;           /* sleeping dog: bought less because contacted */
+  --wasted: #8a857a;             /* sure thing: would have bought anyway */
+  --idle: #36322a;               /* not targeted */
+}
+body { background: var(--color-page); color: var(--color-ink); }
+
+/* Recharts draws its own tooltip box: make it dark too. */
+.recharts-default-tooltip { background: #211e16 !important; border-color: #2f2b22 !important; color: #f2efe8; }
+.recharts-tooltip-cursor { fill: rgba(255, 255, 255, 0.04); }
+select, input { color-scheme: dark; }

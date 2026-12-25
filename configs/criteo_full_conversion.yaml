@@ -1,0 +1,24 @@
+# Final run: full Criteo (~14M rows), outcome = conversion. Staged and resumable.
+dataset: criteo
+data: {target: conversion, full: true}
+test_size: 0.3
+seeds: [0, 1, 2, 3, 4]
+n_boot: 200            # bootstrap CIs on seed 0; seeds 1-4 report point estimates
+models: [random, response, s_learner, t_learner, x_learner, class_transformation]
+model_params: {learning_rate: 0.05}
+tune:
+  max_rows: 3000000    # tuning subsample of the seed-0 TRAIN set
+  val_size: 0.2
+  configs:
+    - {num_leaves: 3,  min_child_samples: 20000, n_estimators: 800}
+    - {num_leaves: 5,  min_child_samples: 20000, n_estimators: 500}
+    - {num_leaves: 7,  min_child_samples: 10000, n_estimators: 500}
+    - {num_leaves: 15, min_child_samples: 5000,  n_estimators: 300}
+    - {num_leaves: 31, min_child_samples: 2000,  n_estimators: 300}
+    - {num_leaves: 63, min_child_samples: 1000,  n_estimators: 300}
+business:   # SIMULATED assumptions, illustrative units
+  value_per_extra_outcome: 30.0   # margin of one extra order
+  cost_per_responder: 5.0         # coupon value, paid on every redeemed coupon
+  cost_per_contact: 0.01          # cost of sending one coupon
+  budget_shares: [0.1, 0.25, 0.5] # budget = this share of what couponing everyone costs
+  holdout_share: 0.05

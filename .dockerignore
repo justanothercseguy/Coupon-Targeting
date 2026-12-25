@@ -1,0 +1,12 @@
+.git
+data
+results
+web
+notebooks
+docs
+tests
+bench
+batch
+configs
+**/__pycache__
+*.npz

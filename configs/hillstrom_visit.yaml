@@ -1,0 +1,8 @@
+# Hillstrom: Women's email vs no email, outcome = visit.
+dataset: hillstrom
+data: {target: visit, treatment_arm: "Womens E-Mail"}
+seed: 0
+test_size: 0.3
+n_boot: 200
+models: [random, response, s_learner, t_learner, x_learner, class_transformation]
+model_params: {n_estimators: 150, learning_rate: 0.03, num_leaves: 8, min_child_samples: 200}

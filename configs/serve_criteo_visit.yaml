@@ -1,0 +1,15 @@
+# The model that gets served: X-learner on full Criteo, outcome = visit.
+# Chosen because it is the model with a significant win over buy-likelihood targeting
+# (top 10%, paired CI; see docs/BUSINESS.md). Params = tuned values from
+# results/criteo_full_visit/tuning/x_learner.json.
+name: x_learner_criteo_visit
+model: x_learner
+dataset: criteo
+data: {target: visit, full: true}
+seed: 0
+test_size: 0.3
+params: {learning_rate: 0.05, num_leaves: 7, min_child_samples: 10000, n_estimators: 500}
+target_share: 0.085      # budget optimiser's choice at a 10% budget (simulated, visit)
+sure_thing_share: 0.2    # top 20% baseline buyers count as likely sure things
+registry: models/registry
+promote: true

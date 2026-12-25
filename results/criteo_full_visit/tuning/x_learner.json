@@ -1,0 +1,72 @@
+{
+  "n_fit": 2400000,
+  "n_val": 600000,
+  "trials": [
+    {
+      "params": {
+        "learning_rate": 0.05,
+        "num_leaves": 3,
+        "min_child_samples": 20000,
+        "n_estimators": 800
+      },
+      "val_qini": 0.09606625034659774,
+      "seconds": 56.4
+    },
+    {
+      "params": {
+        "learning_rate": 0.05,
+        "num_leaves": 5,
+        "min_child_samples": 20000,
+        "n_estimators": 500
+      },
+      "val_qini": 0.09889355677261998,
+      "seconds": 43.7
+    },
+    {
+      "params": {
+        "learning_rate": 0.05,
+        "num_leaves": 7,
+        "min_child_samples": 10000,
+        "n_estimators": 500
+      },
+      "val_qini": 0.0998589346108097,
+      "seconds": 51.9
+    },
+    {
+      "params": {
+        "learning_rate": 0.05,
+        "num_leaves": 15,
+        "min_child_samples": 5000,
+        "n_estimators": 300
+      },
+      "val_qini": 0.0974616939712217,
+      "seconds": 44.8
+    },
+    {
+      "params": {
+        "learning_rate": 0.05,
+        "num_leaves": 31,
+        "min_child_samples": 2000,
+        "n_estimators": 300
+      },
+      "val_qini": 0.09199485949836943,
+      "seconds": 56.8
+    },
+    {
+      "params": {
+        "learning_rate": 0.05,
+        "num_leaves": 63,
+        "min_child_samples": 1000,
+        "n_estimators": 300
+      },
+      "val_qini": 0.08955302429678003,
+      "seconds": 77.6
+    }
+  ],
+  "best_params": {
+    "learning_rate": 0.05,
+    "num_leaves": 7,
+    "min_child_samples": 10000,
+    "n_estimators": 500
+  }
+}

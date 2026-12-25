@@ -1,0 +1,1 @@
+x_learner_criteo_visit/v1 qini=0.0890, uplift@10=6.11 pts {'target_share': 0.085, 'target_threshold': 0.022876635803111767, 'sure_thing_share': 0.2, 'sure_thing_cutoff': 0.02378536153590647, 'calibration_rows': 978572}

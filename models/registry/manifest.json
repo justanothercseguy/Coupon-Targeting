@@ -1,0 +1,19 @@
+{
+  "versions": [
+    {
+      "ref": "x_learner_criteo_visit/v1",
+      "name": "x_learner_criteo_visit",
+      "version": 1,
+      "created_at": "2026-12-24T08:26:03Z",
+      "headline": "qini=0.0890, uplift@10=6.11 pts"
+    },
+    {
+      "ref": "s_learner_hillstrom_visit/v1",
+      "name": "s_learner_hillstrom_visit",
+      "version": 1,
+      "created_at": "2026-12-24T12:00:30Z",
+      "headline": "qini=0.0732, uplift@10=5.41 pts"
+    }
+  ],
+  "production": "x_learner_criteo_visit/v1"
+}

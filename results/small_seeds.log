@@ -1,0 +1,66 @@
+18:03:36 loading synthetic
+18:03:36 200,000 rows
+18:03:39 seed0 random                 qini=-0.0155 [-0.0336, 0.0029] fit=0s total=3s
+18:03:42 seed0 response               qini=0.0178 [0.0022, 0.0377] fit=1s total=4s
+18:03:46 seed0 s_learner              qini=0.0666 [0.0487, 0.0855] fit=1s total=4s
+18:03:50 seed0 t_learner              qini=0.0492 [0.0307, 0.0665] fit=1s total=4s
+18:03:56 seed0 x_learner              qini=0.0477 [0.0298, 0.0668] fit=2s total=6s
+18:03:59 seed0 class_transformation   qini=0.0402 [0.0235, 0.0586] fit=1s total=4s
+18:04:00 seed1 random                 qini=-0.0191 fit=0s total=0s
+18:04:01 seed1 response               qini=0.0156 fit=1s total=1s
+18:04:02 seed1 s_learner              qini=0.0517 fit=1s total=1s
+18:04:04 seed1 t_learner              qini=0.0382 fit=1s total=2s
+18:04:07 seed1 x_learner              qini=0.0427 fit=3s total=3s
+18:04:08 seed1 class_transformation   qini=0.0417 fit=1s total=1s
+18:04:08 seed2 random                 qini=-0.0178 fit=0s total=0s
+18:04:09 seed2 response               qini=0.0196 fit=1s total=1s
+18:04:11 seed2 s_learner              qini=0.0624 fit=1s total=1s
+18:04:13 seed2 t_learner              qini=0.0579 fit=1s total=2s
+18:04:16 seed2 x_learner              qini=0.0558 fit=2s total=3s
+18:04:17 seed2 class_transformation   qini=0.0440 fit=1s total=1s
+18:04:17 seed3 random                 qini=-0.0034 fit=0s total=0s
+18:04:18 seed3 response               qini=0.0240 fit=1s total=1s
+18:04:19 seed3 s_learner              qini=0.0660 fit=1s total=1s
+18:04:21 seed3 t_learner              qini=0.0483 fit=1s total=2s
+18:04:25 seed3 x_learner              qini=0.0614 fit=3s total=3s
+18:04:26 seed3 class_transformation   qini=0.0502 fit=1s total=1s
+18:04:26 seed4 random                 qini=-0.0005 fit=0s total=0s
+18:04:27 seed4 response               qini=0.0311 fit=1s total=1s
+18:04:28 seed4 s_learner              qini=0.0650 fit=1s total=1s
+18:04:30 seed4 t_learner              qini=0.0405 fit=1s total=2s
+18:04:33 seed4 x_learner              qini=0.0477 fit=2s total=3s
+18:04:34 seed4 class_transformation   qini=0.0440 fit=1s total=1s
+18:04:34 summary written
+18:04:35 loading hillstrom
+18:04:35 42,693 rows
+18:04:36 seed0 random                 qini=-0.0007 [-0.0256, 0.0259] fit=0s total=1s
+18:04:37 seed0 response               qini=0.0374 [0.0071, 0.0608] fit=0s total=1s
+18:04:37 seed0 s_learner              qini=0.0689 [0.0374, 0.0989] fit=0s total=1s
+18:04:38 seed0 t_learner              qini=0.0693 [0.0422, 0.1020] fit=0s total=1s
+18:04:39 seed0 x_learner              qini=0.0641 [0.0378, 0.0946] fit=0s total=1s
+18:04:40 seed0 class_transformation   qini=0.0555 [0.0302, 0.0876] fit=0s total=1s
+18:04:40 seed1 random                 qini=0.0133 fit=0s total=0s
+18:04:40 seed1 response               qini=0.0302 fit=0s total=0s
+18:04:40 seed1 s_learner              qini=0.0743 fit=0s total=0s
+18:04:40 seed1 t_learner              qini=0.0675 fit=0s total=0s
+18:04:41 seed1 x_learner              qini=0.0757 fit=0s total=0s
+18:04:41 seed1 class_transformation   qini=0.0570 fit=0s total=0s
+18:04:41 seed2 random                 qini=-0.0026 fit=0s total=0s
+18:04:42 seed2 response               qini=0.0099 fit=0s total=0s
+18:04:42 seed2 s_learner              qini=0.0485 fit=0s total=0s
+18:04:42 seed2 t_learner              qini=0.0476 fit=0s total=0s
+18:04:42 seed2 x_learner              qini=0.0497 fit=0s total=0s
+18:04:43 seed2 class_transformation   qini=0.0587 fit=0s total=0s
+18:04:43 seed3 random                 qini=-0.0126 fit=0s total=0s
+18:04:43 seed3 response               qini=0.0315 fit=0s total=0s
+18:04:43 seed3 s_learner              qini=0.0633 fit=0s total=0s
+18:04:43 seed3 t_learner              qini=0.0530 fit=0s total=0s
+18:04:44 seed3 x_learner              qini=0.0553 fit=0s total=0s
+18:04:44 seed3 class_transformation   qini=0.0569 fit=0s total=0s
+18:04:44 seed4 random                 qini=0.0015 fit=0s total=0s
+18:04:44 seed4 response               qini=0.0436 fit=0s total=0s
+18:04:45 seed4 s_learner              qini=0.0449 fit=0s total=0s
+18:04:45 seed4 t_learner              qini=0.0389 fit=0s total=0s
+18:04:45 seed4 x_learner              qini=0.0445 fit=0s total=1s
+18:04:46 seed4 class_transformation   qini=0.0410 fit=0s total=0s
+18:04:46 summary written

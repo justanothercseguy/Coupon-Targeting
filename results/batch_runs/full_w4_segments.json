@@ -1,0 +1,11 @@
+{
+  "segments": {
+    "lost_cause": 0.7814,
+    "sure_thing": 0.0925,
+    "persuadable": 0.0849,
+    "sleeping_dog": 0.0412
+  },
+  "send_coupon": 0.0807,
+  "holdout": 0.05,
+  "rows": 13979592
+}

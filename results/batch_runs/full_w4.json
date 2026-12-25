@@ -1,0 +1,13 @@
+{
+  "run_id": "full_w4",
+  "model": "x_learner_criteo_visit/v1",
+  "rows": 13979592,
+  "rows_scored_this_run": 13979592,
+  "chunks": 56,
+  "chunk_rows": 250000,
+  "workers": 4,
+  "wall_seconds": 200.4,
+  "rows_per_second": 69750,
+  "cpu_count": 4,
+  "holdout_share": 0.05
+}

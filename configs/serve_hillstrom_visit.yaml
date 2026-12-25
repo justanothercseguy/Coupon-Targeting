@@ -1,0 +1,15 @@
+# Second served model: powers the "Score a new customer" form, where a person types
+# readable details (Criteo's features are anonymised, so they can't be typed in).
+# S-learner: best mean Qini on Hillstrom over 5 seeds (docs/RESULTS_FULL.md); same
+# hyperparameters as those runs.
+name: s_learner_hillstrom_visit
+model: s_learner
+dataset: hillstrom
+data: {target: visit, treatment_arm: "Womens E-Mail"}
+seed: 0
+test_size: 0.3
+params: {n_estimators: 150, learning_rate: 0.03, num_leaves: 8, min_child_samples: 200}
+target_share: 0.3        # illustrative email budget: the top 30% by predicted uplift
+sure_thing_share: 0.2    # top 20% baseline visitors count as likely sure things
+registry: models/registry
+promote: false           # the Criteo model stays the production model for /score
