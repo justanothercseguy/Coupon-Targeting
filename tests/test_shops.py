@@ -170,3 +170,34 @@ def test_api_plan(client, campaign):
     assert client.get("/shops/corner_shop/sample-list").status_code == 200
     bad = io.BytesIO(b"x,y\n1,2\n")
     assert client.post("/shops/corner_shop/plan", files={"file": ("b.csv", bad, "text/csv")}).status_code == 400
+
+
+def test_plan_reports_messy_lists(campaign, tmp_path):
+    from uplift.shops.plan import plan
+    out = train_shop(campaign, MAPPING, {}, "Messy", registry=tmp_path)
+    model, card = Registry(tmp_path).load(out["ref"])
+    customers = campaign.drop(columns=["Coupon sent", "Bought"]).head(300).copy()
+    customers = pd.concat([customers, customers.head(5)])             # repeated customers
+    customers["Orders last year"] = customers["Orders last year"].astype(object)
+    customers.iloc[0, customers.columns.get_loc("Orders last year")] = "lots"   # not a number
+    r = plan(model, card, customers)
+    assert r["n"] == 300
+    text = " ".join(r["warnings"])
+    assert "repeated customer ID" in text and "aren't numbers" in text
+
+
+def test_api_reads_real_exports(client, campaign):
+    body = campaign.drop(columns=["Coupon sent", "Bought"]).head(100)
+    semicolon = ("\ufeff" + body.to_csv(index=False, sep=";")).encode("utf-8")
+    r = client.post("/shops/corner_shop/plan", files={"file": ("list.csv", io.BytesIO(semicolon), "text/csv")})
+    assert r.status_code == 200 and r.json()["n"] == 100
+    xlsx = io.BytesIO()
+    body.to_excel(xlsx, index=False)
+    r = client.post("/shops/corner_shop/plan", files={"file": ("list.xlsx", io.BytesIO(xlsx.getvalue()), "application/octet-stream")})
+    assert r.status_code == 200 and r.json()["n"] == 100
+    header_only = (",".join(body.columns) + "\n").encode()
+    assert client.post("/shops/corner_shop/plan", files={"file": ("h.csv", io.BytesIO(header_only), "text/csv")}).status_code == 400
+    for cfg in ({"budget": -1}, {"offer": {"discount": 1.5}}, {"offer": {"margin": -0.2}}):
+        r = client.post("/shops/corner_shop/plan", files={"file": ("l.csv", io.BytesIO(semicolon), "text/csv")},
+                        data={"config": json.dumps(cfg)})
+        assert r.status_code == 400, cfg

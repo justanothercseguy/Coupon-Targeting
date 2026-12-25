@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Download, Search, Upload } from 'lucide-react'
 import { API } from '../lib/api.js'
-import { headline, money, toCSV } from '../lib/plan.js'
+import { headline, money, setCurrency, toCSV } from '../lib/plan.js'
 import { TRUST, useCurrentShop } from '../lib/shops.js'
 import { TypeTag } from '../components/types.jsx'
 
@@ -164,6 +164,7 @@ export default function Plan() {
   if (listError) return <p className="text-sm">The API isn't reachable ({listError.message}). Start it with <code>python -m uvicorn api.main:app --port 8000</code>.</p>
   if (!card) return <p className="text-muted">Loading shop…</p>
   const s = card.settings
+  setCurrency(s.currency)
   const trust = TRUST[card.trust.level]
   const hasOrderValue = card.spec.some((f) => f.name === card.order_value_column)
   // Offer-group details that aren't the discount or margin (e.g. timing) apply to the whole campaign.
@@ -186,12 +187,12 @@ export default function Plan() {
           <b>Simulated shop:</b> its model learned from simulated customers, so this shows how the tool works, not real results.</p>)}
 
       <Card title="1. Your customer list">
-        <p className="mb-3 text-sm text-muted">A CSV with one row per customer and the same details as the shop's past campaign
+        <p className="mb-3 text-sm text-muted">A CSV or Excel file with one row per customer and the same details as the shop's past campaign
           (any order; extra columns are ignored, missing ones count as unknown). An ID column is kept so you can match the plan back.</p>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 hover:border-accent">
             <Upload size={15} aria-hidden="true" />{file ? file.name : 'Choose file'}
-            <input type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => e.target.files[0] && setFile(e.target.files[0])} />
+            <input type="file" accept=".csv,.txt,.xlsx,text/csv" className="hidden" onChange={(e) => e.target.files[0] && setFile(e.target.files[0])} />
           </label>
           <button type="button" onClick={useSample} className="text-accent hover:underline">Use a sample list</button>
         </div>
@@ -232,6 +233,10 @@ export default function Plan() {
           {plan.missing_columns.length > 0 && (
             <p className="rounded-lg border-l-2 border-accent bg-accent-soft/60 px-3 py-2 text-sm">
               Your list has no {plan.missing_columns.join(', ')}. Those were treated as unknown, which makes the plan less sharp.</p>)}
+          {plan.warnings?.length > 0 && (
+            <div className="rounded-lg border-l-2 border-accent bg-accent-soft/60 px-3 py-2 text-sm">
+              <div className="font-medium">What we fixed in your list</div>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5">{plan.warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>)}
           <div className="grid gap-6 lg:grid-cols-2">
             <Card title="Profit as you send more discounts"><ProfitCurve curve={plan.curve} sent={plan.plan.customers} /></Card>
             <Card title="Compared with the usual ways"><Compare plan={plan} /></Card>

@@ -24,12 +24,29 @@ import numpy as np
 import pandas as pd
 
 from .decide import segment
-from .spec import FeatureSpec, slug
+from .spec import FeatureSpec, as_binary, slug
 
 TYPE_LABEL = {"persuadable": "Worth a discount", "sure_thing": "Would buy anyway",
               "lost_cause": "Unlikely either way", "sleeping_dog": "Better left alone"}
 MAX_ROWS = 200_000
 REASON_ROWS = 20_000   # main reason is computed for at most this many customers (it costs a prediction per detail)
+
+
+def _show(v) -> str:
+    """A detail's value as a person would write it: 3 not 3.0, 0.24 not 0.2400001."""
+    if isinstance(v, (float, np.floating)):
+        return f"{v:.0f}" if float(v).is_integer() else f"{v:.2f}".rstrip("0")
+    return str(v)
+
+
+def _n(k: int, word: str) -> str:
+    return f"{k:,} {word}" + ("" if k == 1 else "s")
+
+
+def _id_column(customers: pd.DataFrame, names: list[str]) -> str | None:
+    """The column that names each customer (customer_id, id, email, ...), if any."""
+    return next((c for c in customers.columns if c not in names and
+                 ("id" in slug(c).split("_") or slug(c) in {"id", "email", "customer", "customer_email"})), None)
 
 
 def _main_reasons(model, spec: FeatureSpec, frame: pd.DataFrame, tau: np.ndarray) -> list[str]:
@@ -48,8 +65,50 @@ def _main_reasons(model, spec: FeatureSpec, frame: pd.DataFrame, tau: np.ndarray
             out.append("Close to the typical customer")
             continue
         f = fields[j]
-        out.append(f"{f.label}: {frame.iloc[i][f.name]} ({'+' if e > 0 else '−'}{abs(e) * 100:.1f} pts)")
+        out.append(f"{f.label}: {_show(frame.iloc[i][f.name])} ({'+' if e > 0 else '−'}{abs(e) * 100:.1f} pts)")
     return out
+
+
+def check_list(spec: FeatureSpec, customers: pd.DataFrame, id_col: str | None, truncated: int) -> tuple[pd.DataFrame, list[str]]:
+    """Clean what can be cleaned in a customer list and say what was done, in plain words.
+    Nothing is silently dropped or guessed: unreadable values become 'unknown'."""
+    notes, out = [], customers.copy()
+    if truncated:
+        notes.append(f"Only the first {MAX_ROWS:,} customers were planned; {truncated:,} more were left out. "
+                     "Split the list to plan the rest.")
+    if id_col:
+        dup = out[id_col].duplicated(keep="first") & out[id_col].notna()
+        if dup.any():
+            out = out[~dup]
+            notes.append(f"{_n(int(dup.sum()), "repeated customer ID")} ({id_col}) were removed; each customer is planned once.")
+    for f in spec.fields:
+        if f.name not in out:
+            continue
+        s = out[f.name]
+        if f.kind == "number":
+            v = pd.to_numeric(s, errors="coerce")
+            bad = v.isna() & s.notna() & (s.astype(str).str.strip() != "")
+            if bad.any():
+                examples = ", ".join(repr(x) for x in s[bad].astype(str).unique()[:3])
+                notes.append(f"{f.label}: {_n(int(bad.sum()), "value")} that aren't numbers (e.g. {examples}); treated as unknown.")
+            neg = v < 0
+            if f.low is not None and f.low >= 0 and neg.any():
+                v = v.mask(neg)
+                notes.append(f"{f.label}: {_n(int(neg.sum()), "negative value")}, which this detail can't have; treated as unknown.")
+            out[f.name] = v
+        elif f.kind == "yesno":
+            bad = as_binary(s).isna() & s.notna() & (s.astype(str).str.strip() != "")
+            if bad.any():
+                examples = ", ".join(repr(x) for x in s[bad].astype(str).unique()[:3])
+                notes.append(f"{f.label}: {_n(int(bad.sum()), "value")} that aren't yes/no (e.g. {examples}); treated as unknown.")
+        elif f.kind == "category":
+            text = s.dropna().astype(str).str.strip()
+            new = text[~text.isin([str(o) for o in f.options]) & (text != "")]
+            if len(new):
+                examples = ", ".join(repr(x) for x in new.unique()[:3])
+                notes.append(f"{f.label}: {_n(len(new), "value")} the model hasn't seen (e.g. {examples}); "
+                             "treated as none of the known ones.")
+    return out.reset_index(drop=True), notes
 
 
 def plan(model, card: dict, customers: pd.DataFrame, budget: int | None = None, offer: dict | None = None,
@@ -57,8 +116,11 @@ def plan(model, card: dict, customers: pd.DataFrame, budget: int | None = None, 
     """`campaign`: values for campaign-level details (e.g. season) that apply to everyone."""
     spec = FeatureSpec.from_json(card["spec"])
     settings = {**card["settings"], **{k: v for k, v in (offer or {}).items() if v is not None}}
+    truncated = max(0, len(customers) - MAX_ROWS)
     customers = customers.head(MAX_ROWS).reset_index(drop=True)
     names = [f.name for f in spec.fields]
+    id_col = _id_column(customers, names)
+    customers, warnings = check_list(spec, customers, id_col, truncated)
     offer_cols = set(card.get("offer_columns", {}).values())
     campaign = {k: v for k, v in (campaign or {}).items() if k in names and v not in (None, "")}
     missing = [c for c in names if c not in customers and c not in offer_cols and c not in campaign]
@@ -118,7 +180,6 @@ def plan(model, card: dict, customers: pd.DataFrame, budget: int | None = None, 
         for i, r in zip(top, _main_reasons(model, spec, frame.iloc[top].reset_index(drop=True), tau[top])):
             reasons[i] = r
 
-    id_col = next((c for c in customers.columns if "id" in slug(c).split("_") or slug(c) in {"id", "email", "customer"}), None)
     rows = pd.DataFrame({
         "customer": customers[id_col].astype(str) if id_col else (customers.index + 1).astype(str),
         "decision": np.where(send, "Send discount", "Skip"), "type": [TYPE_LABEL[t] for t in types],
@@ -128,7 +189,7 @@ def plan(model, card: dict, customers: pd.DataFrame, budget: int | None = None, 
 
     return {
         "shop": card["shop"]["name"], "simulated": card.get("simulated", False), "trust": card["trust"]["level"],
-        "settings": settings, "budget": budget, "n": n, "missing_columns": missing,
+        "settings": settings, "budget": budget, "n": n, "missing_columns": missing, "warnings": warnings,
         "unused_columns": [c for c in customers.columns if c not in names and c != id_col],
         "types": {TYPE_LABEL[t]: int((types == t).sum()) for t in TYPE_LABEL},
         "plan": totals(send), "send_everyone": totals(np.arange(n)), "most_likely_buyers": totals(likely),

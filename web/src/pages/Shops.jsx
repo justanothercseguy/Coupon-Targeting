@@ -54,6 +54,7 @@ function AddShop({ onDone }) {
   const [info, setInfo] = useState(null)
   const [map, setMap] = useState(null)
   const [settings, setSettings] = useState(Object.fromEntries(SETTINGS.map(([k, , , d]) => [k, d])))
+  const [currency, setCurrencySymbol] = useState('')
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
@@ -84,7 +85,7 @@ function AddShop({ onDone }) {
     const mapping = { ...map, treated_value: map.treated_value || null, positive_value: map.positive_value || null }
     const form = new FormData()
     form.append('file', file)
-    form.append('config', JSON.stringify({ name, mapping, settings: conv }))
+    form.append('config', JSON.stringify({ name, mapping, settings: { ...conv, currency } }))
     try {
       const r = await fetch(`${API}/shops`, { method: 'POST', body: form })
       const body = await r.json()
@@ -124,7 +125,7 @@ function AddShop({ onDone }) {
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 hover:border-accent">
               <Upload size={15} aria-hidden="true" />{file ? file.name : 'Choose file'}
-              <input type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => e.target.files[0] && inspect(e.target.files[0])} />
+              <input type="file" accept=".csv,.txt,.xlsx,text/csv" className="hidden" onChange={(e) => e.target.files[0] && inspect(e.target.files[0])} />
             </label>
             <button type="button" onClick={useExample} className="text-accent hover:underline">Use the example file</button>
             <a href="./sample_campaign.csv" download className="text-muted hover:text-ink">download it</a>
@@ -155,7 +156,10 @@ function AddShop({ onDone }) {
               })}
             </div>
           </div>
-          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            <label className="block text-sm"><span className="mb-1 block text-muted">Currency symbol</span>
+              <input value={currency} maxLength={4} placeholder="e.g. ₹ or $" onChange={(e) => setCurrencySymbol(e.target.value)}
+                className="w-full rounded-lg border border-line bg-panel2 px-3 py-2 outline-none focus:border-accent" /></label>
             {SETTINGS.map(([k, label]) => (
               <label key={k} className="block text-sm"><span className="mb-1 block text-muted">{label}</span>
                 <input type="number" value={settings[k]} onChange={(e) => setSettings((s) => ({ ...s, [k]: e.target.value }))}

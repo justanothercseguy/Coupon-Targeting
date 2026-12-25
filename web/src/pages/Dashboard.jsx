@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { CircleDollarSign, ClipboardList, ShoppingBag, Ticket, UserCheck, Users } from 'lucide-react'
 import { API } from '../lib/api.js'
-import { headline, money } from '../lib/plan.js'
+import { headline, money, setCurrency } from '../lib/plan.js'
 import { TRUST, useCurrentShop } from '../lib/shops.js'
 import { TYPES, TYPE_BY_LABEL, TypeTag } from '../components/types.jsx'
 import { Compare, ProfitCurve } from './Plan.jsx'
@@ -95,6 +95,7 @@ export default function Dashboard() {
 
   if (error) return <p className="text-sm">The API isn't reachable ({error.message}). Start it with <code>python -m uvicorn api.main:app --port 8000</code>.</p>
   if (!card || plan === undefined) return <p className="text-muted">Loading…</p>
+  setCurrency(card.settings.currency)
   const p = plan?.plan
 
   return (

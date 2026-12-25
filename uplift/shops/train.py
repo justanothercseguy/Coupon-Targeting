@@ -33,7 +33,7 @@ from .decide import budget_rules
 from .spec import FeatureSpec, as_binary, slug
 
 DEFAULT_SETTINGS = {"order_value": 50.0, "margin": 0.30, "discount": 0.10, "contact_cost": 0.05,
-                    "budget_share": 0.30}
+                    "budget_share": 0.30, "currency": ""}
 MAX_ROWS = 500_000
 
 

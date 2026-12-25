@@ -79,8 +79,11 @@ A dark React site in `web/` (Vite, Tailwind, Recharts) for a shop deciding who g
   discount cost, expected profit, compared with sending to the most likely buyers or to everyone),
   its customer types, and how far to trust its model.
 - **Plan a campaign** (the main flow): upload today's customer list, set a budget and the offer, and
-  get back who to send a discount to, who to skip and why, with a CSV to download. Missing columns
-  count as unknown and are flagged.
+  get back who to send a discount to, who to skip and why, with a CSV to download. Accepts CSV
+  (comma, semicolon or tab; Excel's encodings) and Excel files. The list is checked first: missing
+  columns, values that aren't numbers or yes/no, impossible negatives, categories the model hasn't
+  seen and repeated customers are listed on the page and treated as unknown, never guessed.
+  Nonsense settings (a 150% discount, a negative budget) are refused.
 - **Check one customer**: a short form for a quick check (4 essentials, activity filled in from the
   customer's record, the offer); shows the decision, the expected gain and the reasons.
 - **Shops**: each shop has its own model. Add one with a few settings and a CSV of a past campaign;

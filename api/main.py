@@ -199,9 +199,29 @@ class ShopCustomer(BaseModel):
 @app.post("/shops/{shop_id}/score")
 def shop_score(shop_id: str, c: ShopCustomer):
     model, card = _shop(shop_id)
-    allowed = {"order_value", "margin", "discount", "contact_cost"}
-    offer = {k: float(v) for k, v in (c.offer or {}).items() if k in allowed and v is not None}
+    offer = _money_settings(c.offer)
     return {**decide(model, card, dict(c.values), offer), "shop": shop_id}
+
+
+def read_table(raw: bytes, filename: str = "") -> pd.DataFrame:
+    """A customer file as a table. Accepts what shops actually export: CSV with
+    commas, semicolons, tabs or pipes, UTF-8 (with or without Excel's BOM) or
+    Windows-1252 text, and Excel workbooks (first sheet)."""
+    if filename.lower().endswith((".xlsx", ".xlsm")) or raw[:4] == b"PK\x03\x04":
+        return pd.read_excel(io.BytesIO(raw))
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            text = raw.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        raise ValueError("the file isn't text")
+    if "\x00" in text[:4096]:
+        raise ValueError("the file isn't text")
+    first = text.splitlines()[0] if text.strip() else ""
+    sep = max([",", ";", "\t", "|"], key=first.count) if first else ","
+    return pd.read_csv(io.StringIO(text), sep=sep)
 
 
 async def _read_csv(file: UploadFile) -> pd.DataFrame:
@@ -209,9 +229,35 @@ async def _read_csv(file: UploadFile) -> pd.DataFrame:
     if len(raw) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "file is larger than 50 MB")
     try:
-        return pd.read_csv(io.BytesIO(raw))
+        df = read_table(raw, file.filename or "")
     except Exception as e:
-        raise HTTPException(400, f"couldn't read this as a CSV file: {e}")
+        raise HTTPException(400, f"couldn't read this file as a CSV or Excel table: {e}")
+    df.columns = [str(c).strip() for c in df.columns]
+    df = df.dropna(how="all")
+    if df.empty:
+        raise HTTPException(400, "the file has column names but no customers")
+    return df
+
+
+def _money_settings(raw: dict | None, budget=None) -> dict:
+    """Offer / shop settings from a request, checked so that nonsense can't produce a plan:
+    discount and margin are fractions (0.1 = 10%), money is not negative."""
+    allowed = {"order_value", "margin", "discount", "contact_cost", "budget_share"}
+    try:
+        out = {k: float(v) for k, v in (raw or {}).items() if k in allowed and v not in (None, "")}
+    except (TypeError, ValueError, AttributeError) as e:
+        raise HTTPException(400, f"settings must be numbers: {e}")
+    limits = {"discount": (0, 1, "a discount between 0% and 100%"), "margin": (0, 1, "a margin between 0% and 100%"),
+              "order_value": (0, float("inf"), "an order value above 0"),
+              "contact_cost": (0, float("inf"), "a contact cost of 0 or more"),
+              "budget_share": (0, 1, "a budget share between 0 and 1")}
+    for k, v in out.items():
+        lo, hi, msg = limits[k]
+        if not (lo <= v <= hi) or (k in ("order_value", "margin") and v == 0) or v != v:
+            raise HTTPException(400, f"need {msg} (got {v:g} for {k})")
+    if budget is not None and budget < 0:
+        raise HTTPException(400, "the number of discounts can't be negative")
+    return out
 
 
 @app.post("/shops/inspect")
@@ -230,6 +276,8 @@ async def shop_create(file: UploadFile = File(...), config: str = Form(...)):
     try:
         cfg = json.loads(config)
         mapping, name = cfg["mapping"], cfg["name"].strip()
+        currency = str((cfg.get("settings") or {}).get("currency") or "").strip()[:4]
+        settings = {**_money_settings(cfg.get("settings")), "currency": currency}
         missing = [c for c in [mapping["treatment"], mapping["outcome"], *mapping["features"]] if c not in df]
     except (ValueError, KeyError, AttributeError) as e:
         raise HTTPException(400, f"bad config: {e}")
@@ -238,7 +286,7 @@ async def shop_create(file: UploadFile = File(...), config: str = Form(...)):
     if mapping["treatment"] == mapping["outcome"] or {mapping["treatment"], mapping["outcome"]} & set(mapping["features"]):
         raise HTTPException(400, "the coupon and purchase columns must be different and not used as details")
     # Training takes seconds: run it off the event loop so other requests keep working.
-    return await run_in_threadpool(train_shop, df, mapping, cfg.get("settings") or {}, name,
+    return await run_in_threadpool(train_shop, df, mapping, settings, name,
                                    registry=STATE["registry"].root)
 
 
@@ -256,11 +304,11 @@ async def shop_plan(shop_id: str, file: UploadFile = File(...), config: str = Fo
     try:
         cfg = json.loads(config)
         budget = None if cfg.get("budget") in (None, "") else int(cfg["budget"])
-        allowed = {"order_value", "margin", "discount", "contact_cost"}
-        offer = {k: float(v) for k, v in (cfg.get("offer") or {}).items() if k in allowed and v not in (None, "")}
+        offer_raw = {k: v for k, v in (cfg.get("offer") or {}).items() if k != "budget_share"}
         campaign = dict(cfg.get("campaign") or {})
     except (ValueError, TypeError, AttributeError) as e:
         raise HTTPException(400, f"bad config: {e}")
+    offer = _money_settings(offer_raw, budget)
     if not set(df.columns) & {f["name"] for f in card["spec"]}:
         raise HTTPException(400, "none of this file's columns match the details this shop's model uses: "
                                  + ", ".join(f["name"] for f in card["spec"]))

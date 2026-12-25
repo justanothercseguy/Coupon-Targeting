@@ -6,10 +6,14 @@ results/*.joblib
 .venv/
 results/*/scores_seed*.npz
 # Trained models are small (a few MB) and committed so a fresh clone runs.
-# Shops added through the site stay local:
+# Shops added through the site, and their plans, hold a shop's own customer data:
+# they stay on this computer. Only the two built-in shops are committed.
 models/registry/shop_*/
 !models/registry/shop_demo_store_simulated/
 !models/registry/shop_hillstrom_email_test_real/
+models/plans/*
+!models/plans/demo_store_simulated.json
+!models/plans/hillstrom_email_test_real.json
 results/batch_scores/
 /results/ci_smoke/
 web/node_modules/

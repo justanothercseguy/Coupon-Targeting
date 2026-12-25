@@ -1,10 +1,14 @@
 // Pure helpers for the campaign plan (unit-tested in plan.test.js).
 
-/** Money with a sign and 2 decimals, e.g. +93.30 or −828.59. */
+// The selected shop's currency symbol (a shop setting; empty = no symbol).
+let currency = ''
+export function setCurrency(symbol) { currency = symbol || '' }
+
+/** Money with a sign and 2 decimals, e.g. +93.30 or −₹828.59. */
 export function money(x, sign = false) {
   if (x == null || Number.isNaN(x)) return '–'
   const s = Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  return `${x < 0 ? '−' : sign ? '+' : ''}${s}`
+  return `${x < 0 ? '−' : sign ? '+' : ''}${currency}${s}`
 }
 
 /** Rows (array of objects) -> CSV text, quoting fields that need it. */

@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, Mail, Pencil, Store } from 'lucide-react'
 import { API } from '../lib/api.js'
 import { TRUST, useCurrentShop } from '../lib/shops.js'
 import { TypeTag } from '../components/types.jsx'
+import { money, setCurrency } from '../lib/plan.js'
 
 // Score one customer for the selected shop. The form is built from the shop's own
 // details (its "spec"), so it works for the built-in shops and for any shop added on
@@ -12,7 +13,6 @@ import { TypeTag } from '../components/types.jsx'
 // a blank detail is "unknown", never a guess.
 
 const isBlank = (v) => v === undefined || v === null || v === ''
-const money = (x) => `${x < 0 ? '−' : ''}${Math.abs(x).toFixed(2)}`
 
 function FieldInput({ f, value, onChange }) {
   if (f.kind === 'yesno' || (f.kind === 'category' && f.options.length <= 4)) {
@@ -113,6 +113,7 @@ export default function NewCustomer() {
   if (!card) return <p className="text-muted">Loading shop…</p>
 
   const s = card.settings
+  setCurrency(s.currency)
   const trust = TRUST[card.trust.level]
   return (
     <div className="space-y-6">
