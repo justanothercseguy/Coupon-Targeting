@@ -10,3 +10,6 @@ batch
 configs
 **/__pycache__
 *.npz
+models/private
+.env
+.env.*

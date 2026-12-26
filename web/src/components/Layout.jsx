@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { resetShops, setSelectedShop, useCurrentShop } from '../lib/shops.js'
-import { signOut, useAuth } from '../lib/api.js'
+import { signOut, useAuth, useSite } from '../lib/api.js'
 import { BarChart3, BookOpen, ClipboardCheck, ClipboardList, LayoutDashboard, LogOut, Store, Ticket, UserCheck } from 'lucide-react'
 
 // Side menu: what a shop uses (dashboard, plan, one-customer check, shops), then a short explainer.
@@ -44,6 +44,7 @@ function Account() {
 }
 
 export default function Layout() {
+  const { site } = useSite()
   return (
     <div className="min-h-screen md:flex">
       <aside className="shrink-0 border-line bg-side md:w-64 md:border-r">
@@ -70,7 +71,9 @@ export default function Layout() {
         </div>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 px-5 py-8 md:px-10"><div className="mx-auto max-w-6xl"><Outlet /></div></main>
+      <main className="min-w-0 flex-1 px-5 py-8 md:px-10"><div className="mx-auto max-w-6xl">
+        {site?.notice && <p className="mb-6 rounded-lg border-l-2 border-accent bg-accent-soft/60 px-3 py-2 text-sm">{site.notice}</p>}
+        <Outlet /></div></main>
     </div>
   )
 }

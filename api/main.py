@@ -39,6 +39,7 @@ import io
 import json
 import secrets
 import shutil
+import threading
 from pathlib import Path
 
 import pandas as pd
@@ -52,6 +53,7 @@ from uplift.pipeline.registry import DEFAULT_DIR, Registry
 from uplift.readable import hillstrom_features
 from uplift.serving import score_frame
 from uplift.shops.decide import decide
+from uplift.shops import cloud
 from uplift.shops.accounts import Accounts, AuthError
 from uplift.shops.plan import plan, save_latest, suggest_matches
 from uplift.shops.results import guess_columns, measure
@@ -68,6 +70,9 @@ async def lifespan(app: FastAPI):
     t0 = time.perf_counter()
     STATE["registry"] = reg
     STATE["shops"] = {}  # shop id -> (model, card), loaded on first use
+    # On a host that wipes files on restart, bring back accounts, shops and plans from
+    # the cloud copy (only when Supabase is configured; see uplift/shops/cloud.py).
+    await run_in_threadpool(cloud.pull, _private_root())
     STATE["model"], STATE["card"] = reg.load()
     STATE["load_seconds"] = time.perf_counter() - t0
     # Second model for the readable form. Optional: if it isn't registered the rest
@@ -181,10 +186,26 @@ def readable_card():
 #     the same answer as for a shop that doesn't exist, so shop names don't leak.
 # Every /shops request needs a signed-in owner (Authorization: Bearer <token>).
 
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 CARD_FIELDS = ["shop", "simulated", "spec", "settings", "profiles", "checks", "trust", "metrics", "data",
                "decision_rules", "important_fields", "note", "ref", "created_at", "offer_columns"]
 EDITABLE = {"order_value", "margin", "discount", "contact_cost"}
+
+# Limits a host can tighten through environment variables (a free 512 MB server needs
+# smaller files and one heavy job at a time; see render.yaml). Defaults suit a laptop.
+def _limit(name: str, default: int) -> int:
+    return int(os.environ.get(name, default))
+
+
+MAX_UPLOAD_BYTES = _limit("UPLIFT_MAX_UPLOAD_MB", 50) * 1024 * 1024
+MAX_PLAN_ROWS = _limit("UPLIFT_MAX_PLAN_ROWS", 200_000)
+MAX_TRAIN_ROWS = _limit("UPLIFT_MAX_TRAIN_ROWS", 500_000)
+MAX_SHOPS = _limit("UPLIFT_MAX_SHOPS_PER_OWNER", 0)          # 0 = no limit
+HEAVY = threading.BoundedSemaphore(_limit("UPLIFT_HEAVY_JOBS", 2))  # training/planning at once
+
+
+def _heavy(fn, *args, **kwargs):
+    with HEAVY:
+        return fn(*args, **kwargs)
 
 
 def _private_root() -> Path:
@@ -231,26 +252,49 @@ class Credentials(BaseModel):
     password: str
 
 
+class SignUp(Credentials):
+    invite: str | None = None
+
+
+@app.get("/site")
+def site():
+    """What the sign-in page needs to know: a notice to show, and whether sign-up needs a code."""
+    return {"notice": os.environ.get("UPLIFT_NOTICE") or None,
+            "invite_required": bool(os.environ.get("UPLIFT_SIGNUP_CODE"))}
+
+
+def _save_accounts() -> None:
+    cloud.push(_private_root(), _private_root() / "accounts.json")
+
+
 @app.post("/auth/signup")
-def sign_up(c: Credentials):
+def sign_up(c: SignUp):
+    code = os.environ.get("UPLIFT_SIGNUP_CODE")
+    if code and not secrets.compare_digest((c.invite or "").strip(), code):
+        raise HTTPException(403, "Ask the site owner for an invite code to create an account.")
     try:
-        return {"token": _accounts().sign_up(c.name, c.password), "name": c.name.strip().lower()}
+        token = _accounts().sign_up(c.name, c.password)
     except AuthError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(429 if e.args and "Too many" in e.args[0] else 400, str(e))
+    _save_accounts()
+    return {"token": token, "name": c.name.strip().lower()}
 
 
 @app.post("/auth/login")
 def sign_in(c: Credentials):
     try:
-        return {"token": _accounts().sign_in(c.name, c.password), "name": c.name.strip().lower()}
+        token = _accounts().sign_in(c.name, c.password)
     except AuthError as e:
-        raise HTTPException(401, str(e))
+        raise HTTPException(429 if e.args and "Too many" in e.args[0] else 401, str(e))
+    _save_accounts()
+    return {"token": token, "name": c.name.strip().lower()}
 
 
 @app.post("/auth/logout")
 def sign_out(authorization: str | None = Header(None)):
     if authorization and authorization.lower().startswith("bearer "):
         _accounts().sign_out(authorization.split(" ", 1)[1])
+        _save_accounts()
     return {"ok": True}
 
 
@@ -312,7 +356,7 @@ def read_table(raw: bytes, filename: str = "") -> pd.DataFrame:
 async def _read_csv(file: UploadFile) -> pd.DataFrame:
     raw = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(raw) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "file is larger than 50 MB")
+        raise HTTPException(413, f"the file is larger than {MAX_UPLOAD_BYTES // 2**20} MB")
     try:
         df = read_table(raw, file.filename or "")
     except Exception as e:
@@ -370,10 +414,17 @@ async def shop_create(file: UploadFile = File(...), config: str = Form(...), use
         raise HTTPException(400, f"need a name, at least one detail column, and columns that exist (missing: {missing})")
     if mapping["treatment"] == mapping["outcome"] or {mapping["treatment"], mapping["outcome"]} & set(mapping["features"]):
         raise HTTPException(400, "the coupon and purchase columns must be different and not used as details")
+    if MAX_SHOPS and sum(1 for s in _entries(user) if not s["builtin"]) >= MAX_SHOPS:
+        raise HTTPException(403, f"this site allows {MAX_SHOPS} shops per account; delete one to add another")
+    if len(df) > MAX_TRAIN_ROWS:
+        df = df.sample(MAX_TRAIN_ROWS, random_state=0)   # a random sample keeps the campaign random
     # Training takes seconds: run it off the event loop so other requests keep working.
-    return await run_in_threadpool(train_shop, df, mapping, settings, name,
-                                   registry=_owned_registry().root, owner=user,
-                                   taken={s["id"] for s in list_shops(STATE["registry"].root)})
+    root = _owned_registry().root
+    out = await run_in_threadpool(_heavy, train_shop, df, mapping, settings, name, registry=root, owner=user,
+                                  taken={s["id"] for s in list_shops(STATE["registry"].root)})
+    if out.get("ref"):
+        cloud.push(_private_root(), root / "shops.json", root / "manifest.json", root / out["ref"].split("/")[0])
+    return out
 
 
 @app.patch("/shops/{shop_id}/settings")
@@ -389,6 +440,7 @@ def shop_settings(shop_id: str, body: dict, user: str = Depends(current_user)):
     saved["settings"] = {**saved["settings"], **new}
     saved["settings_changed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     path.write_text(json.dumps(saved, indent=2))
+    cloud.push(_private_root(), path)
     STATE["shops"].pop("o:" + shop_id, None)
     return saved["settings"]
 
@@ -397,8 +449,11 @@ def shop_settings(shop_id: str, body: dict, user: str = Depends(current_user)):
 def shop_delete(shop_id: str, user: str = Depends(current_user)):
     """Delete one of your shops: its model, its sample list, and all its plans and results."""
     _, _, entry = _shop(shop_id, user, change=True)
-    delete_shop(_owned_registry().root, shop_id)
+    root = _owned_registry().root
+    delete_shop(root, shop_id)
     shutil.rmtree(_plans_root(user) / shop_id, ignore_errors=True)
+    cloud.remove(_private_root(), root / entry["ref"].split("/")[0], _plans_root(user) / shop_id)
+    cloud.push(_private_root(), root / "shops.json", root / "manifest.json")
     STATE["shops"].pop("o:" + shop_id, None)
     return {"deleted": shop_id}
 
@@ -441,13 +496,15 @@ async def shop_plan(shop_id: str, file: UploadFile = File(...), config: str = Fo
                                              "model uses. Match them below, or check you picked the right shop.",
                                   "file_columns": list(df.columns), "model_columns": names,
                                   "suggested": suggest_matches(names, list(df.columns))})
-    result = await run_in_threadpool(plan, model, card, df, budget, offer, campaign, holdout, columns)
+    result = await run_in_threadpool(_heavy, plan, model, card, df, budget, offer, campaign, holdout, columns,
+                                     max_rows=MAX_PLAN_ROWS)
     plan_id = time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + "-" + secrets.token_hex(2)
     folder = _plans_root(user) / shop_id
     save_latest(result, plan_id, folder, file.filename)
     pd.DataFrame({**{k: [r[k] for r in result["rows"]] for k in ("customer", "decision", "uplift", "expected_gain")},
                   "order_value": result.pop("_order_value"), "discount": result.pop("_discount"),
                   "margin": result.pop("_margin")}).to_csv(folder / f"{plan_id}.csv", index=False)
+    cloud.push(_private_root(), folder / f"{plan_id}.json", folder / f"{plan_id}.csv")
     return {**result, "plan_id": plan_id}
 
 
@@ -527,6 +584,7 @@ async def shop_results(shop_id: str, plan_id: str, file: UploadFile = File(...),
              currency=summary["settings"].get("currency", ""),
              measured_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     (folder / f"{plan_id}.results.json").write_text(json.dumps(r, indent=1))
+    cloud.push(_private_root(), folder / f"{plan_id}.results.json")
     return r
 
 

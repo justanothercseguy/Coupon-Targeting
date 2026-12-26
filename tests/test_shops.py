@@ -246,7 +246,7 @@ def test_holdout_and_measured_results(client, campaign):
                     data={"config": json.dumps({"holdout": 0.2})}).json()
     rows = pd.DataFrame(r["rows"])
     sent, held = (rows["decision"] == "Send discount").sum(), (rows["decision"] == "Hold back (comparison)").sum()
-    assert held == r["held_back"] > 0 and abs(held / (sent + held) - 0.2) < 0.01
+    assert held == r["held_back"] > 0 and abs(held - round(0.2 * (sent + held))) <= 1
     # Simulate the campaign: discounted customers buy more.
     rng = np.random.default_rng(1)
     p = np.where(rows["decision"] == "Send discount", 0.30, 0.10)
@@ -277,3 +277,60 @@ def test_column_matching(client, campaign):
     odd.columns = [f"col{i}" for i in range(len(odd.columns))]
     r3 = client.post("/shops/corner_shop/plan", files={"file": ("o.csv", io.BytesIO(odd.to_csv(index=False).encode()), "text/csv")})
     assert r3.status_code == 400 and "model_columns" in r3.json()["detail"]
+
+
+def test_cloud_copy_survives_a_wiped_server(tmp_path, monkeypatch):
+    """With Supabase configured, files written under the private folder are uploaded and
+    come back after the folder is wiped (as on a free host's restart)."""
+    from uplift.shops import cloud
+    store: dict[str, bytes] = {}
+
+    def fake(method, path, body=None, content_type="", extra=None):
+        bucket_prefix = "object/uplift-private/"
+        if method == "POST" and path == "bucket":
+            return b"{}"
+        if method == "POST" and path.startswith("object/list/"):
+            prefix = json.loads(body)["prefix"]
+            names = {}
+            for k in store:
+                if prefix and not k.startswith(prefix + "/"):
+                    continue
+                rest = k[len(prefix) + 1:] if prefix else k
+                head, _, tail = rest.partition("/")
+                names[head] = None if tail else "file"
+            return json.dumps([{"name": n, "id": i} for n, i in names.items()]).encode()
+        if method == "POST" and path.startswith(bucket_prefix):
+            store[path[len(bucket_prefix):]] = body
+            return b"{}"
+        if method == "GET":
+            return store[path[len(bucket_prefix):]]
+        if method == "DELETE":
+            for k in json.loads(body)["prefixes"]:
+                store.pop(k, None)
+            return b"{}"
+        raise AssertionError(path)
+
+    monkeypatch.setenv("SUPABASE_URL", "https://example.invalid")
+    monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-key")
+    monkeypatch.setattr(cloud, "_request", fake)
+    root = tmp_path / "private"
+    (root / "plans" / "ann" / "shop1").mkdir(parents=True)
+    (root / "accounts.json").write_text('{"users": {}}')
+    (root / "plans" / "ann" / "shop1" / "p1.json").write_text("{}")
+    cloud.push(root, root / "accounts.json", root / "plans")
+    assert set(store) == {"accounts.json", "plans/ann/shop1/p1.json"}
+    import shutil
+    shutil.rmtree(root)
+    assert cloud.pull(root) == 2 and (root / "plans" / "ann" / "shop1" / "p1.json").exists()
+    cloud.remove(root, root / "plans" / "ann" / "shop1")
+    assert set(store) == {"accounts.json"}
+
+
+def test_login_lockout_and_invite_code(client, monkeypatch):
+    for _ in range(5):
+        assert client.post("/auth/login", json={"name": "lockme", "password": "wrong pass"}).status_code == 401
+    assert client.post("/auth/login", json={"name": "lockme", "password": "wrong pass"}).status_code == 429
+    monkeypatch.setenv("UPLIFT_SIGNUP_CODE", "letmein")
+    assert client.get("/site").json()["invite_required"] is True
+    assert client.post("/auth/signup", json={"name": "invited", "password": "long enough"}).status_code == 403
+    assert client.post("/auth/signup", json={"name": "invited", "password": "long enough", "invite": "letmein"}).status_code == 200

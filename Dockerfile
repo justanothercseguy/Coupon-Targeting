@@ -1,6 +1,7 @@
-# Scoring API image. The trained model is not in git (it is a build output),
-# so the registry folder is copied in from the build machine if it exists,
-# or mounted at run time:  docker run -v $PWD/models/registry:/app/models/registry ...
+# Scoring API image (used by Render, see render.yaml, and by docker run).
+# The built-in models are committed in models/registry; accounts, added shops and plans
+# go to models/private (never copied in; see .dockerignore), optionally mirrored to
+# Supabase Storage when SUPABASE_URL / SUPABASE_SERVICE_KEY are set.
 FROM python:3.13-slim
 
 # LightGBM needs the OpenMP runtime.
@@ -18,4 +19,5 @@ COPY models/ models/
 ENV UPLIFT_REGISTRY=/app/models/registry
 EXPOSE 8000
 # One worker: the model is loaded once per process; scale with more containers.
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Hosts such as Render say which port to listen on in $PORT.
+CMD ["sh", "-c", "exec uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

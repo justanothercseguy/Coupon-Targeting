@@ -70,12 +70,13 @@ def _main_reasons(model, spec: FeatureSpec, frame: pd.DataFrame, tau: np.ndarray
     return out
 
 
-def check_list(spec: FeatureSpec, customers: pd.DataFrame, id_col: str | None, truncated: int) -> tuple[pd.DataFrame, list[str]]:
+def check_list(spec: FeatureSpec, customers: pd.DataFrame, id_col: str | None, truncated: int,
+               max_rows: int = MAX_ROWS) -> tuple[pd.DataFrame, list[str]]:
     """Clean what can be cleaned in a customer list and say what was done, in plain words.
     Nothing is silently dropped or guessed: unreadable values become 'unknown'."""
     notes, out = [], customers.copy()
     if truncated:
-        notes.append(f"Only the first {MAX_ROWS:,} customers were planned; {truncated:,} more were left out. "
+        notes.append(f"Only the first {max_rows:,} customers were planned; {truncated:,} more were left out. "
                      "Split the list to plan the rest.")
     if id_col:
         dup = out[id_col].duplicated(keep="first") & out[id_col].notna()
@@ -127,7 +128,8 @@ def suggest_matches(model_columns: list[str], file_columns: list[str]) -> dict:
 
 
 def plan(model, card: dict, customers: pd.DataFrame, budget: int | None = None, offer: dict | None = None,
-         campaign: dict | None = None, holdout: float = 0.0, columns: dict | None = None, seed: int | None = None) -> dict:
+         campaign: dict | None = None, holdout: float = 0.0, columns: dict | None = None, seed: int | None = None,
+         max_rows: int = MAX_ROWS) -> dict:
     """`campaign`: values for campaign-level details (e.g. season) that apply to everyone.
     `holdout`: share of the chosen customers held back at random (not sent a discount), so the
     campaign's real effect can be measured afterwards (see results.py).
@@ -136,11 +138,11 @@ def plan(model, card: dict, customers: pd.DataFrame, budget: int | None = None, 
     if columns:
         customers = customers.rename(columns={v: k for k, v in columns.items() if v in customers and k != v})
     settings = {**card["settings"], **{k: v for k, v in (offer or {}).items() if v is not None}}
-    truncated = max(0, len(customers) - MAX_ROWS)
-    customers = customers.head(MAX_ROWS).reset_index(drop=True)
+    truncated = max(0, len(customers) - max_rows)
+    customers = customers.head(max_rows).reset_index(drop=True)
     names = [f.name for f in spec.fields]
     id_col = _id_column(customers, names)
-    customers, warnings = check_list(spec, customers, id_col, truncated)
+    customers, warnings = check_list(spec, customers, id_col, truncated, max_rows)
     offer_cols = set(card.get("offer_columns", {}).values())
     campaign = {k: v for k, v in (campaign or {}).items() if k in names and v not in (None, "")}
     missing = [c for c in names if c not in customers and c not in offer_cols and c not in campaign]

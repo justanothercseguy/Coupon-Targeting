@@ -7,7 +7,7 @@ campaign should cost and earn.
 ![Dashboard for a shop: latest plan, profit as more discounts are sent, customer types](docs/media/dashboard.png)
 
 [Tour of the site (MP4, under 2 minutes)](docs/media/demo.mp4) · [Evidence document (HTML)](docs/evidence.html) ·
-[Technical report](docs/REPORT.md) · [Methods explained](docs/METHODS.md) · [Deploying to AWS](docs/DEPLOY.md)
+[Technical report](docs/REPORT.md) · [Methods explained](docs/METHODS.md) · [Deploying for free](docs/DEPLOY.md)
 
 Most coupon campaigns target the people most likely to buy. Many of them would have
 bought anyway, so the coupon is wasted, and some buy *less* when contacted. This
@@ -160,7 +160,8 @@ evidence comes out weak (purchases are rare), and the site says so.
 - **Docker:** `docker build -t uplift-api .` then
   `docker run -p 8000:8000 -v $PWD/models/registry:/app/models/registry -v $PWD/models/private:/app/models/private uplift-api`
   (the second folder keeps accounts, added shops and results between restarts).
-- **AWS:** S3 + CloudFront for the site, EC2 for the API, one domain for both. Scripts in
-  `deploy/`, steps and costs in [docs/DEPLOY.md](docs/DEPLOY.md).
+- **Hosting (free):** Vercel for the site, Render's free plan for the API (`render.yaml`),
+  Supabase Storage to keep accounts, shops and plans across restarts. Steps in
+  [docs/DEPLOY.md](docs/DEPLOY.md).
 - **Report:** `python -m uplift.pipeline.export_web && python -m uplift.pipeline.report_final`
   writes [docs/REPORT.md](docs/REPORT.md).

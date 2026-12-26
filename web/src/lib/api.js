@@ -1,6 +1,6 @@
 // The scoring API. Set VITE_API_URL at build time for a deployed API;
 // an empty value means "same domain as the site".
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 export const API = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
@@ -39,9 +39,25 @@ export async function json(r) {
   return body
 }
 
-export async function signIn(name, password, create = false) {
+/** The server's public settings (notice, invite code needed). On free hosting the server
+ * sleeps when idle and takes up to a minute to wake, so keep asking until it answers. */
+let siteInfo = null
+export function useSite() {
+  const [state, setState] = useState(siteInfo ? { site: siteInfo, waiting: false } : { site: null, waiting: false })
+  useEffect(() => {
+    if (siteInfo) return
+    let stop = false, tries = 0
+    const ask = () => fetch(`${API}/site`).then((r) => r.json()).then((s) => { siteInfo = s; if (!stop) setState({ site: s, waiting: false }) })
+      .catch(() => { tries += 1; if (!stop) { setState({ site: null, waiting: true }); if (tries < 30) setTimeout(ask, 4000) } })
+    ask()
+    return () => { stop = true }
+  }, [])
+  return state
+}
+
+export async function signIn(name, password, create = false, invite = '') {
   const r = await fetch(`${API}/auth/${create ? 'signup' : 'login'}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, password }) })
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, password, invite }) })
   const body = await json(r)
   setAuth({ token: body.token, name: body.name })
 }

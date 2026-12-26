@@ -32,5 +32,5 @@ function App() {
     </HashRouter>)
 }
 
-// HashRouter: works as static files on S3/CloudFront with no server rewrites.
+// HashRouter: works as static files on any host with no server rewrites.
 createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>)

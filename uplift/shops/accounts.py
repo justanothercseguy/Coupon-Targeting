@@ -26,7 +26,11 @@ ROUNDS = 200_000
 TOKEN_DAYS = 7
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 MIN_PASSWORD = 8
+MAX_FAILS, FAIL_WINDOW = 5, 15 * 60        # 5 wrong passwords -> that name is locked for 15 minutes
+MAX_SIGNUPS_PER_HOUR = 30                  # slows down scripted sign-ups on a public address
 _lock = threading.Lock()
+_fails: dict[str, list[float]] = {}
+_signups: list[float] = []
 
 
 class AuthError(Exception):
@@ -65,6 +69,10 @@ class Accounts:
         if len(password or "") < MIN_PASSWORD:
             raise AuthError(f"Use a password of at least {MIN_PASSWORD} characters.")
         with _lock:
+            now = time.time()
+            _signups[:] = [t for t in _signups if now - t < 3600]
+            if len(_signups) >= MAX_SIGNUPS_PER_HOUR:
+                raise AuthError("Too many new accounts right now; try again in an hour.")
             data = self._load()
             if name in data["users"]:
                 raise AuthError("That user name is taken.")
@@ -72,18 +80,26 @@ class Accounts:
             data["users"][name] = {"salt": salt.hex(), "hash": _hash(password, salt),
                                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
             self._save(data)
+            _signups.append(now)
         return self.sign_in(name, password)
 
     def sign_in(self, name: str, password: str) -> str:
         name = (name or "").strip().lower()
         with _lock:
+            now = time.time()
+            recent = [t for t in _fails.get(name, []) if now - t < FAIL_WINDOW]
+            _fails[name] = recent
+            if len(recent) >= MAX_FAILS:
+                raise AuthError("Too many wrong passwords; wait 15 minutes and try again.")
             data = self._load()
             user = data["users"].get(name)
             # Hash even for unknown names so timing doesn't reveal which names exist.
             salt = bytes.fromhex(user["salt"]) if user else b"\0" * 16
             ok = hmac.compare_digest(_hash(password or "", salt), user["hash"] if user else "0" * 64)
             if not (user and ok):
+                _fails[name].append(now)
                 raise AuthError("Wrong user name or password.")
+            _fails.pop(name, None)
             token = secrets.token_urlsafe(32)
             now = time.time()
             data["sessions"] = {k: s for k, s in data["sessions"].items() if s["expires"] > now}

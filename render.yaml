@@ -1,0 +1,42 @@
+# Render Blueprint: the scoring API on Render's FREE plan (no card, no disk, no cost).
+# The website is hosted separately on Vercel (see web/vercel.json and docs/DEPLOY.md).
+#
+# Free plan facts (render.com/docs/free): 512 MB memory, 0.1 CPU, sleeps after 15 minutes
+# without visitors (about a minute to wake), and files written on the server are lost on
+# every restart. So accounts, added shops and plans are mirrored to Supabase Storage when
+# SUPABASE_URL and SUPABASE_SERVICE_KEY are set; the limits below keep the app inside 512 MB.
+services:
+  - type: web
+    name: coupon-uplift-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      # The Vercel site's address, e.g. https://coupon-uplift.vercel.app (no slash at the end).
+      # Only this address may call the API from a browser.
+      - key: UPLIFT_CORS_ORIGINS
+        sync: false
+      # From Supabase: Project Settings > API. Entered in Render only, never in the repo.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      # Optional: set a code to make sign-up invite-only (leave empty for open sign-up).
+      - key: UPLIFT_SIGNUP_CODE
+        sync: false
+      - key: UPLIFT_NOTICE
+        value: "Demo on free hosting: the server sleeps when idle, so the first page can take a minute. Don't upload real customer data."
+      # Fit in 512 MB: measured peaks were ~300 MB planning 50,000 customers and ~275 MB
+      # training on 100,000 rows, on top of the ~200 MB the server needs at rest.
+      - key: UPLIFT_MAX_PLAN_ROWS
+        value: "50000"
+      - key: UPLIFT_MAX_TRAIN_ROWS
+        value: "100000"
+      - key: UPLIFT_MAX_UPLOAD_MB
+        value: "15"
+      - key: UPLIFT_HEAVY_JOBS
+        value: "1"
+      - key: UPLIFT_MAX_SHOPS_PER_OWNER
+        value: "3"
