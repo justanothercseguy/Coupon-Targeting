@@ -21,6 +21,10 @@ from pathlib import Path
 
 log = logging.getLogger("uplift.cloud")
 TIMEOUT = 30
+# Uploads are allowed only after this process has restored the bucket. If the restore
+# failed (e.g. a paused Supabase project), the server runs on its local files, and a
+# nearly empty accounts file must never overwrite the good copy in the bucket.
+_restored = False
 
 
 def enabled() -> bool:
@@ -78,6 +82,7 @@ def _list(prefix: str) -> list[str]:
 
 def pull(root: Path) -> int:
     """Download the whole bucket into `root`. Returns the number of files."""
+    global _restored
     if not enabled():
         return 0
     root = Path(root)
@@ -93,6 +98,7 @@ def pull(root: Path) -> int:
             continue                           # never write outside the folder
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(_request("GET", f"object/{_bucket()}/{_quote(rel)}"))
+    _restored = True
     log.info("pulled %d files from Supabase", len(files))
     return len(files)
 
@@ -100,6 +106,9 @@ def pull(root: Path) -> int:
 def push(root: Path, *paths: Path) -> None:
     """Upload files (or every file under folders) from `root` to the bucket."""
     if not enabled():
+        return
+    if not _restored:
+        log.warning("not uploading: the bucket wasn't restored at start-up, so it keeps its last good copy")
         return
     root = Path(root)
     for p in paths:
@@ -117,7 +126,7 @@ def push(root: Path, *paths: Path) -> None:
 
 def remove(root: Path, *paths: Path) -> None:
     """Delete files (or everything under folders) from the bucket."""
-    if not enabled():
+    if not enabled() or not _restored:
         return
     root = Path(root)
     rels = []

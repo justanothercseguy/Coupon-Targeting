@@ -314,6 +314,19 @@ def test_cloud_copy_survives_a_wiped_server(tmp_path, monkeypatch):
     monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test-key")
     monkeypatch.setattr(cloud, "_request", fake)
     root = tmp_path / "private"
+    # If the start-up restore fails (Supabase paused), nothing is uploaded over the good copy.
+    store["accounts.json"] = b"good copy"
+    real = fake
+    monkeypatch.setattr(cloud, "_request", lambda *a, **k: (_ for _ in ()).throw(OSError("paused")))
+    monkeypatch.setattr(cloud, "_restored", False)
+    assert cloud.pull(root) == 0
+    monkeypatch.setattr(cloud, "_request", real)
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "accounts.json").write_text("{}")
+    cloud.push(root, root / "accounts.json")
+    assert store == {"accounts.json": b"good copy"}
+    assert cloud.pull(root) == 1 and (root / "accounts.json").read_bytes() == b"good copy"
+    store.clear()
     (root / "plans" / "ann" / "shop1").mkdir(parents=True)
     (root / "accounts.json").write_text('{"users": {}}')
     (root / "plans" / "ann" / "shop1" / "p1.json").write_text("{}")
